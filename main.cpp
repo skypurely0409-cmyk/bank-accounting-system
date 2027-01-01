@@ -24,6 +24,9 @@ int main(int argc,char* argv[]) {
             std::string result;
             if(command=="init"&&argc==4)result=service.initialize();
             else if(command=="list"&&argc==7)result=service.list(bank::integer(argv[4]),argv[5],argv[6]);
+            else if(command=="facilities"&&argc==4)result=service.facilities();
+            else if(command=="reconcile"&&argc==4)result=service.reconciliation();
+            else if(command=="approve"&&argc==8)result=service.approve(argv[4],bank::amount(argv[5],true),argv[6],argv[7]);
             else if(command=="history"&&argc==6)result=service.history(bank::integer(argv[4]),argv[5]);
             else if(command=="receipt"&&argc==5)result=service.receipt(argv[4]);
             else if(command=="assign"&&argc==6)result=service.assign(argv[4],argv[5]);
@@ -33,7 +36,8 @@ int main(int argc,char* argv[]) {
                 bank::Request request;request.command=command;
                 if(command=="create"&&(argc==7||argc==8)){request.number=argv[4];request.type=argv[5];request.id=argv[argc-1];if(argc==8)request.owner=argv[6];}
                 else if((command=="deposit"||command=="withdraw")&&argc==7){request.number=argv[4];request.cents=bank::amount(argv[5]);request.id=argv[6];}
-                else if(command=="transfer"&&argc==8){request.number=argv[4];request.target=argv[5];request.cents=bank::amount(argv[6]);request.id=argv[7];}
+                else if((command=="transfer"||command=="repay"||command=="reclassify")&&argc==8){request.number=argv[4];request.target=argv[5];request.cents=bank::amount(argv[6]);request.id=argv[7];}
+                else if(command=="consume"&&argc==8){request.number=argv[4];request.cents=bank::amount(argv[5]);request.note=argv[6];request.id=argv[7];}
                 else if(command=="delete"&&argc==6){request.number=argv[4];request.id=argv[5];}
                 else throw bank::Error("操作或参数无效。");
                 result=service.execute(request);
@@ -50,11 +54,17 @@ int main(int argc,char* argv[]) {
     std::cout<<"\n========== 银行账户管理系统 · SQLite ==========\n";
     while(std::cin){
         try{
-            const auto choice=ask("\n1 开户  2 查询  3 存款  4 取款  5 注销  6 转账  7 流水  0 退出\n请选择：");
+            const auto choice=ask("\n1 开户  2 查询  3 柜面入金  4 柜面出金  5 注销  6 储蓄转账  7 流水  8 消费  9 还款  10 授信审批  11 授信查询  12 核对  13 旧余额转存  0 退出\n请选择：");
             if(choice=="0")break;
-            if(choice.size()!=1||choice<"1"||choice>"7")throw bank::Error("菜单编号无效。");
+            if(bank::integer(choice)<1||bank::integer(choice)>13)throw bank::Error("菜单编号无效。");
             bank::Bank service(path);
             if(choice=="7"){std::cout<<service.history(1,ask("账号（留空查看全部）："))<<'\n';continue;}
+            if(choice=="11"){std::cout<<service.facilities()<<'\n';continue;}
+            if(choice=="12"){std::cout<<service.reconciliation()<<'\n';continue;}
+            if(choice=="10"){
+                const auto user=ask("授信用户 ID：");const auto limit=bank::amount(ask("批准总额度（元，可为 0）："),true);const auto reason=ask("审批依据：");
+                std::cout<<service.approve(user,limit,reason,newId())<<'\n';continue;
+            }
             bank::Request request;request.id=newId();
             if(choice=="1"){
                 const auto type=ask("账户类型（1 储蓄 / 2 信用）：");
@@ -66,8 +76,9 @@ int main(int argc,char* argv[]) {
                 if(choice=="2"){std::cout<<service.show(request.number)<<'\n';continue;}
                 if(choice=="5")request.command="delete";
                 else{
-                    request.command=choice=="3"?"deposit":choice=="4"?"withdraw":"transfer";
-                    if(choice=="6")request.target=bank::number(ask("转入账号："));
+                    request.command=choice=="3"?"deposit":choice=="4"?"withdraw":choice=="8"?"consume":choice=="9"?"repay":choice=="13"?"reclassify":"transfer";
+                    if(choice=="6"||choice=="9"||choice=="13")request.target=bank::number(ask("转入账号："));
+                    if(choice=="8")request.note=ask("商户或消费说明：");
                     request.cents=bank::amount(ask("金额（元）："));
                 }
             }

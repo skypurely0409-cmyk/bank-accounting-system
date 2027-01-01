@@ -17,7 +17,7 @@ std::string number(const std::string& value) {
     integer(value);
     return value;
 }
-Money amount(const std::string& value) {
+Money amount(const std::string& value, bool allowZero) {
     const auto dot = value.find('.');
     const auto whole = value.substr(0, dot);
     std::string fraction = dot == std::string::npos ? "" : value.substr(dot + 1);
@@ -28,7 +28,7 @@ Money amount(const std::string& value) {
     if (units > MaxMoney / 100) throw Error("金额超出范围。");
     while (fraction.size() < 2) fraction += '0';
     const auto cents = units * 100 + integer(fraction);
-    if (cents <= 0 || cents > MaxMoney) throw Error("金额须大于零，且不能超过 900 亿元。");
+    if ((!allowZero && cents==0) || cents > MaxMoney) throw Error("金额须大于零，且不能超过 900 亿元。");
     return cents;
 }
 Money checkedSum(Money left, Money right) {
@@ -70,25 +70,28 @@ void SavingAccount::withdraw(Money value) {
     if (value <= 0 || value > balance_) throw Error("储蓄账户余额不足，无法取款。");
     balance_ -= value;
 }
-Money CreditAccount::allowance() const {
-    const auto funds = std::max<Money>(0, balance_);
-    const Money rate = funds <= 1000000 ? 500 : funds <= 10000000 ? 750 : funds <= 20000000 ? 1000 : 1500;
-    return funds * rate / 10000; // 基点计算，额度向下取整到分。
+Money CreditAccount::allowance() const { return balance_>0?0:available_; }
+void CreditAccount::deposit(Money value) {
+    if(balance_>0)throw Error("该信用账户存在旧版正余额，请先由管理员转存。");
+    if(value<=0 || value > -balance_)throw Error("还款不得超过当前欠款，不支持溢缴款。");
+    balance_+=value;
 }
 void CreditAccount::withdraw(Money value) {
-    if (value <= 0 || value > balance_ + allowance()) throw Error("可用余额及透支额度不足，无法取款。");
-    balance_ -= value;
+    if(balance_>0)throw Error("该信用账户存在旧版正余额，请先由管理员转存。");
+    if(value<=0 || value>available_ || balance_ < -MaxMoney+value)throw Error("共享剩余额度不足，无法完成消费。");
+    balance_-=value;
 }
-std::unique_ptr<Account> account(const std::string& id, const std::string& type, Money balance) {
+std::unique_ptr<Account> account(const std::string& id, const std::string& type, Money balance, Money available) {
     if (balance < -MaxMoney || balance > MaxMoney || (type == "savings" && balance < 0))
         throw Error("账户余额无效。");
     if (type == "savings") return std::make_unique<SavingAccount>(id, balance);
-    if (type == "credit") return std::make_unique<CreditAccount>(id, balance);
+    if (type == "credit") return std::make_unique<CreditAccount>(id, balance, available);
     throw Error("账户类型无效。");
 }
 std::string accountJson(const Account& value) {
     return "{\"number\":" + quote(value.number()) + ",\"type\":" + quote(value.type()) +
         ",\"balance\":" + quote(money(value.balance())) + ",\"allowance\":" + quote(money(value.allowance())) +
-        ",\"available\":" + quote(money(std::max<Money>(0, value.balance() + value.allowance()))) + "}";
+        ",\"available\":" + quote(money(std::string(value.type())=="credit"?value.allowance():value.balance())) +
+        ",\"debt\":"+quote(money(value.balance()<0?-value.balance():0))+",\"legacy_credit\":"+(std::string(value.type())=="credit"&&value.balance()>0?"true":"false")+"}";
 }
 }

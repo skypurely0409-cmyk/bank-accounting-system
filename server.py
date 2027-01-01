@@ -103,11 +103,12 @@ def backup_before_auth(data):
     if not data.exists() or data.stat().st_size == 0:
         return
     with closing(sqlite3.connect(data.as_uri()+'?mode=ro', uri=True)) as original:
-        if original.execute('PRAGMA user_version').fetchone()[0] != 1:
+        version = original.execute('PRAGMA user_version').fetchone()[0]
+        if version not in (1, 2):
             return
         folder = data.parent / 'backups'
         folder.mkdir(exist_ok=True)
-        backup = folder / ('before-auth-'+datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+secrets.token_hex(3)+'.sqlite3')
+        backup = folder / (('before-auth-' if version==1 else 'before-credit-model-')+datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+secrets.token_hex(3)+'.sqlite3')
         with closing(sqlite3.connect(backup)) as destination:
             original.backup(destination)
         print('升级前数据库备份：'+str(backup), flush=True)
@@ -213,6 +214,10 @@ def make_handler(data):
                     payload = core(data,'receipt',query.get('request_id',[''])[0],actor=actor['id'])
                 elif route.path == '/api/account':
                     payload = core(data,'show',query.get('number',[''])[0],actor=actor['id'])
+                elif route.path == '/api/facilities':
+                    payload = core(data,'facilities',actor=actor['id'])
+                elif route.path == '/api/reconcile':
+                    payload = core(data,'reconcile',actor=actor['id'])
                 elif route.path == '/api/users':
                     payload = auth.users(actor)
                 else:
@@ -256,6 +261,12 @@ def make_handler(data):
                     auth.disable(actor,body.get('user_id'),body.get('disabled'))
                     self.reply(200,{'ok':True})
                     return
+                if path == '/api/approve':
+                    user,limit,reason,key=body.get('user_id'),body.get('limit'),body.get('reason'),body.get('request_id')
+                    if not isinstance(user,str) or len(user)>18 or not isinstance(limit,str) or len(limit)>20 or not isinstance(reason,str) or not 2<=len(reason)<=200 or not isinstance(key,str):
+                        raise ValueError('授信审批参数无效，请填写用户、额度和审批依据。')
+                    self.reply(200,core(data,'approve',user,limit,reason,key,actor=actor['id']))
+                    return
                 if path == '/api/assign':
                     owner = body.get('owner_id')
                     number = body.get('number')
@@ -264,7 +275,7 @@ def make_handler(data):
                     self.reply(200,core(data,'assign',number,owner,actor=actor['id']))
                     return
                 command = path.removeprefix('/api/')
-                if command not in {'create','deposit','withdraw','transfer','delete'}:
+                if command not in {'create','deposit','withdraw','transfer','delete','consume','repay','reclassify'}:
                     self.reply(404,{'error':'操作不存在。'})
                     return
                 number,request_id = body.get('number'),body.get('request_id')
@@ -283,16 +294,21 @@ def make_handler(data):
                         if not isinstance(owner,str) or len(owner)>18:
                             raise ValueError('归属用户无效。')
                         args.append(owner)
-                elif command in ('deposit','withdraw','transfer'):
+                elif command in ('deposit','withdraw','transfer','consume','repay','reclassify'):
                     value=body.get('amount')
                     if not isinstance(value,str) or len(value)>20:
                         raise ValueError('金额格式无效。')
-                    if command=='transfer':
+                    if command in ('transfer','repay','reclassify'):
                         target=body.get('target')
                         if not isinstance(target,str) or len(target)>12:
                             raise ValueError('收款账号格式无效。')
                         args.append(target)
                     args.append(value)
+                    if command=='consume':
+                        note=body.get('note')
+                        if not isinstance(note,str) or not 2<=len(note)<=80:
+                            raise ValueError('请填写 2–80 个字符的商户或消费说明。')
+                        args.append(note)
                 self.reply(200,core(data,command,*args,request_id,actor=actor['id']))
             except (AuthError,CoreError,ValueError,UnicodeError,sqlite3.Error) as error:
                 self.failure(error)

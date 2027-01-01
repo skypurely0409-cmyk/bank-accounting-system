@@ -15,7 +15,7 @@ public:
 };
 Money integer(const std::string& value);
 std::string number(const std::string& value);
-Money amount(const std::string& value);
+Money amount(const std::string& value, bool allowZero = false);
 std::string money(Money value);
 std::string quote(const std::string& value);
 void requestId(const std::string& value);
@@ -30,7 +30,7 @@ public:
     virtual ~Account() = default;
     const std::string& number() const { return number_; }
     Money balance() const { return balance_; }
-    void deposit(Money value);
+    virtual void deposit(Money value);
     virtual const char* type() const = 0;
     virtual Money allowance() const { return 0; }
     virtual void withdraw(Money value) = 0;
@@ -42,12 +42,14 @@ public:
     void withdraw(Money value) override;
 };
 class CreditAccount final : public Account {
+    Money available_;
 public:
-    using Account::Account;
+    CreditAccount(std::string id,Money balance,Money available=0):Account(std::move(id),balance),available_(available){}
+    void deposit(Money value) override;
     const char* type() const override { return "credit"; }
     Money allowance() const override;
     void withdraw(Money value) override;
 };
-std::unique_ptr<Account> account(const std::string& id, const std::string& type, Money balance);
+std::unique_ptr<Account> account(const std::string& id, const std::string& type, Money balance, Money available = 0);
 std::string accountJson(const Account& value);
 }

@@ -26,7 +26,7 @@ Database::Database(const std::string& path) {
         { Statement query(*this, "PRAGMA user_version"); query.step(); version = query.value(0); }
         Money app;
         { Statement query(*this, "PRAGMA application_id"); query.step(); app = query.value(0); }
-        if (version != 0 && ((version != 1 && version != 2) || app != 1111576139))
+        if (version != 0 && ((version != 1 && version != 2 && version != 3) || app != 1111576139))
             throw Error("数据库版本不受支持，请先备份并检查文件。", "storage");
         if (version == 0) {
             Transaction transaction(*this);
@@ -108,6 +108,50 @@ CREATE TABLE account_assignments(
  actor_id INTEGER REFERENCES users(id),created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 PRAGMA user_version=2;
+)SQL");
+            migration.commit();
+        }
+        { Statement query(*this,"PRAGMA user_version");query.step();version=query.value(0); }
+        if(version==2){
+            Transaction migration(*this);
+            {Statement query(*this,"PRAGMA user_version");query.step();version=query.value(0);}
+            if(version==2)exec(R"SQL(
+DROP TRIGGER ledger_no_update;
+DROP TRIGGER ledger_no_delete;
+ALTER TABLE ledger RENAME TO ledger_v2;
+CREATE TABLE ledger(
+ id INTEGER PRIMARY KEY,request_id TEXT NOT NULL REFERENCES requests(request_id),
+ account_number TEXT NOT NULL REFERENCES accounts(number),
+ kind TEXT NOT NULL CHECK(kind IN ('create','deposit','withdraw','transfer','delete','import','consume','repay','reclassify')),
+ counterparty TEXT REFERENCES accounts(number),delta_cents INTEGER NOT NULL CHECK(typeof(delta_cents)='integer'),
+ balance_after INTEGER NOT NULL CHECK(typeof(balance_after)='integer' AND balance_after BETWEEN -9000000000000 AND 9000000000000),
+ created_at TEXT NOT NULL,memo TEXT NOT NULL DEFAULT '',UNIQUE(request_id,account_number)
+);
+INSERT INTO ledger(id,request_id,account_number,kind,counterparty,delta_cents,balance_after,created_at)
+ SELECT id,request_id,account_number,kind,counterparty,delta_cents,balance_after,created_at FROM ledger_v2;
+DROP TABLE ledger_v2;
+CREATE INDEX ledger_account_id ON ledger(account_number,id DESC);
+CREATE TRIGGER ledger_no_update BEFORE UPDATE ON ledger BEGIN SELECT RAISE(ABORT,'ledger is append-only'); END;
+CREATE TRIGGER ledger_no_delete BEFORE DELETE ON ledger BEGIN SELECT RAISE(ABORT,'ledger is append-only'); END;
+CREATE TABLE credit_facilities(
+ user_id INTEGER PRIMARY KEY REFERENCES users(id),approved_limit INTEGER NOT NULL CHECK(typeof(approved_limit)='integer' AND approved_limit BETWEEN 0 AND 9000000000000)
+);
+CREATE TABLE limit_decisions(
+ id INTEGER PRIMARY KEY,request_id TEXT NOT NULL UNIQUE REFERENCES requests(request_id),user_id INTEGER NOT NULL REFERENCES users(id),
+ old_limit INTEGER NOT NULL,new_limit INTEGER NOT NULL,savings_snapshot INTEGER NOT NULL,debt_snapshot INTEGER NOT NULL,
+ actor_id INTEGER REFERENCES users(id),reason TEXT NOT NULL,created_at TEXT NOT NULL
+);
+CREATE TRIGGER limit_no_update BEFORE UPDATE ON limit_decisions BEGIN SELECT RAISE(ABORT,'limit decisions are immutable'); END;
+CREATE TRIGGER limit_no_delete BEFORE DELETE ON limit_decisions BEGIN SELECT RAISE(ABORT,'limit decisions are immutable'); END;
+CREATE TABLE funding_events(
+ event_key TEXT PRIMARY KEY,request_id TEXT REFERENCES requests(request_id),account_number TEXT REFERENCES accounts(number),
+ kind TEXT NOT NULL CHECK(kind IN ('opening','import','cash_in','cash_out','purchase')),delta_cents INTEGER NOT NULL CHECK(typeof(delta_cents)='integer'),
+ created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+INSERT INTO funding_events(event_key,kind,delta_cents) SELECT 'v3-opening','opening',coalesce(sum(balance_cents),0) FROM accounts;
+CREATE TRIGGER funding_no_update BEFORE UPDATE ON funding_events BEGIN SELECT RAISE(ABORT,'funding events are immutable'); END;
+CREATE TRIGGER funding_no_delete BEFORE DELETE ON funding_events BEGIN SELECT RAISE(ABORT,'funding events are immutable'); END;
+PRAGMA user_version=3;
 )SQL");
             migration.commit();
         }

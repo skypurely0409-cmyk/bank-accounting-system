@@ -42,7 +42,7 @@ class BankTests(unittest.TestCase):
         self.temp.cleanup()
 
     def run_core(self, command, *args, request_id=None, valid=True, env=None, crash=False, actor=None):
-        if command in {'create', 'deposit', 'withdraw', 'transfer', 'delete', 'import'}:
+        if command in {'create','deposit','withdraw','transfer','delete','import','consume','repay','reclassify','approve'}:
             args = (*args, request_id or str(uuid.uuid4()))
         options = dict(os.environ)
         options.pop('BANK_FAILPOINT', None)
@@ -68,7 +68,7 @@ class BankTests(unittest.TestCase):
 
     def setup_pair(self, amount='100'):
         self.run_core('create', '123456', 'savings')
-        self.run_core('create', '654321', 'credit')
+        self.run_core('create', '654321', 'savings')
         self.run_core('deposit', '123456', amount)
 
     def invariant(self):
@@ -78,11 +78,12 @@ class BankTests(unittest.TestCase):
             rows = db.execute('SELECT a.number,a.balance_cents,coalesce(sum(l.delta_cents),0) FROM accounts a LEFT JOIN ledger l ON l.account_number=a.number GROUP BY a.number').fetchall()
             for number, balance, deltas in rows:
                 self.assertEqual(balance, deltas, number)
-            transfers = db.execute("SELECT request_id,count(*),sum(delta_cents) FROM ledger WHERE kind='transfer' GROUP BY request_id").fetchall()
+            transfers = db.execute("SELECT request_id,count(*),sum(delta_cents) FROM ledger WHERE kind IN ('transfer','repay','reclassify') GROUP BY request_id").fetchall()
             for request, count, net in transfers:
                 self.assertEqual((count, net), (2, 0), request)
-            orphan = db.execute('SELECT count(*) FROM requests r WHERE NOT EXISTS(SELECT 1 FROM ledger l WHERE l.request_id=r.request_id)').fetchone()[0]
+            orphan = db.execute("SELECT count(*) FROM requests r WHERE NOT EXISTS(SELECT 1 FROM ledger l WHERE l.request_id=r.request_id) AND NOT EXISTS(SELECT 1 FROM limit_decisions d WHERE d.request_id=r.request_id) AND r.payload<>'import|'").fetchone()[0]
             self.assertEqual(orphan, 0)
+        self.assertTrue(self.run_core('reconcile')['balanced'])
 
     def test_validation_and_duplicates(self):
         for number in ['12', '-123456', '012345', '1234567890123', 'abcdef', '１２３４５６']:
@@ -110,18 +111,12 @@ class BankTests(unittest.TestCase):
         self.run_core('create', '123456', 'savings', valid=False)
         self.invariant()
 
-    def test_credit_tier_boundaries_and_debt(self):
-        for index, (funds, allowance) in enumerate([
-            ('10000', '500.00'), ('10000.01', '750.00'), ('100000', '7500.00'),
-            ('100000.01', '10000.00'), ('200000', '20000.00'), ('200000.01', '30000.00')]):
-            number = str(100000 + index)
-            self.run_core('create', number, 'credit')
-            self.run_core('deposit', number, funds)
-            account = self.run_core('show', number)
-            self.assertEqual(account['allowance'], allowance)
-            self.run_core('withdraw', number, account['available'])
-            self.run_core('withdraw', number, '0.01', valid=False)
-            self.run_core('delete', number, valid=False)
+    def test_credit_has_no_implicit_limit_or_cash_deposit(self):
+        self.run_core('create','123456','credit')
+        self.run_core('deposit','123456','100',valid=False)
+        self.run_core('withdraw','123456','1',valid=False)
+        self.run_core('consume','123456','1','校园食堂',valid=False)
+        self.assertEqual(self.run_core('show','123456')['available'],'0.00')
         self.invariant()
 
     def test_transfer_conserves_money_and_records_both_sides(self):
@@ -347,12 +342,39 @@ class BankTests(unittest.TestCase):
         self.assertEqual(len(backups),1)
         with connection(backups[0]) as db:self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],1)
         self.run_core('init')
-        with connection(self.data) as db:self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],2)
+        with connection(self.data) as db:self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],3)
         auth=server.Auth(self.data)
         admin=auth.create('owneradmin','Temporary-Upgrade-Password-2027',setup=True)
         self.assertEqual(self.run_core('list',1,'','all',actor=admin['id'])['accounts'][0]['owner_id'],admin['id'])
         self.assertEqual(self.balance(),'100.00')
         self.assertEqual(self.run_core('receipt','legacy-deposit-key',actor=admin['id'])['transaction'],original)
+        self.invariant()
+
+    def test_v2_upgrade_preserves_credentials_balances_and_old_ledger(self):
+        from auth import hash_password
+        schema = "\nCREATE TABLE accounts(\n number TEXT PRIMARY KEY CHECK(length(number) BETWEEN 6 AND 12 AND number NOT GLOB '*[^0-9]*' AND substr(number,1,1) BETWEEN '1' AND '9'),\n type TEXT NOT NULL CHECK(type IN ('savings','credit')),\n balance_cents INTEGER NOT NULL CHECK(typeof(balance_cents)='integer' AND balance_cents BETWEEN -9000000000000 AND 9000000000000),\n closed INTEGER NOT NULL DEFAULT 0 CHECK(closed IN (0,1)),\n created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now')),\n CHECK(type='credit' OR balance_cents>=0), CHECK(closed=0 OR balance_cents=0)\n);\nCREATE TABLE requests(\n request_id TEXT PRIMARY KEY,\n payload TEXT NOT NULL,\n result_json TEXT NOT NULL,\n created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now'))\n);\nCREATE TABLE ledger(\n id INTEGER PRIMARY KEY,\n request_id TEXT NOT NULL REFERENCES requests(request_id),\n account_number TEXT NOT NULL REFERENCES accounts(number),\n kind TEXT NOT NULL CHECK(kind IN ('create','deposit','withdraw','transfer','delete','import')),\n counterparty TEXT REFERENCES accounts(number),\n delta_cents INTEGER NOT NULL CHECK(typeof(delta_cents)='integer'),\n balance_after INTEGER NOT NULL CHECK(typeof(balance_after)='integer' AND balance_after BETWEEN -9000000000000 AND 9000000000000),\n created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now')),\n UNIQUE(request_id,account_number)\n);\nCREATE INDEX ledger_account_id ON ledger(account_number,id DESC);\nCREATE TRIGGER ledger_no_update BEFORE UPDATE ON ledger BEGIN SELECT RAISE(ABORT,'ledger is append-only'); END;\nCREATE TRIGGER ledger_no_delete BEFORE DELETE ON ledger BEGIN SELECT RAISE(ABORT,'ledger is append-only'); END;\nCREATE TRIGGER request_no_update BEFORE UPDATE ON requests BEGIN SELECT RAISE(ABORT,'receipts are immutable'); END;\nCREATE TRIGGER request_no_delete BEFORE DELETE ON requests BEGIN SELECT RAISE(ABORT,'receipts are immutable'); END;\nPRAGMA application_id=1111576139;\nPRAGMA user_version=1;\n\n\nCREATE TABLE users(\n id INTEGER PRIMARY KEY,\n username TEXT NOT NULL UNIQUE,\n password_hash TEXT NOT NULL,\n role TEXT NOT NULL CHECK(role IN ('admin','user')),\n disabled INTEGER NOT NULL DEFAULT 0 CHECK(disabled IN (0,1)),\n auth_version INTEGER NOT NULL DEFAULT 1,\n created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now'))\n);\nALTER TABLE accounts ADD COLUMN owner_id INTEGER REFERENCES users(id);\nALTER TABLE requests ADD COLUMN actor_id INTEGER REFERENCES users(id);\nCREATE INDEX accounts_owner ON accounts(owner_id,closed);\nCREATE TABLE sessions(\n token_hash TEXT PRIMARY KEY,\n user_id INTEGER NOT NULL REFERENCES users(id),\n auth_version INTEGER NOT NULL,\n csrf TEXT NOT NULL,\n created_at REAL NOT NULL,\n expires_at REAL NOT NULL,\n last_seen REAL NOT NULL\n);\nCREATE INDEX sessions_user ON sessions(user_id);\nCREATE TABLE login_limits(key TEXT PRIMARY KEY,count INTEGER NOT NULL,started REAL NOT NULL);\nCREATE TABLE auth_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);\nCREATE TABLE account_assignments(\n id INTEGER PRIMARY KEY, account_number TEXT NOT NULL REFERENCES accounts(number),\n old_owner INTEGER REFERENCES users(id),new_owner INTEGER NOT NULL REFERENCES users(id),\n actor_id INTEGER REFERENCES users(id),created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now'))\n);\nPRAGMA user_version=2;\n"
+        with connection(self.data) as db:
+            db.executescript(schema)
+            db.execute("INSERT INTO users(id,username,password_hash,role) VALUES(1,'legacyadmin',?,'admin')",(hash_password('Temporary-Legacy-Admin-2027'),))
+            for index,(number,kind,balance) in enumerate([('123456','savings',10000),('654321','credit',7500),('654322','credit',-3000)]):
+                db.execute('INSERT INTO accounts(number,type,balance_cents,owner_id) VALUES(?,?,?,1)',(number,kind,balance))
+                key='v2-opening-'+str(index)
+                db.execute('INSERT INTO requests(request_id,payload,result_json,actor_id) VALUES(?,?,?,1)',(key,'legacy',json.dumps({'request_id':key,'kind':'import'})))
+                db.execute("INSERT INTO ledger(request_id,account_number,kind,delta_cents,balance_after) VALUES(?,?,'import',?,?)",(key,number,balance,balance))
+            old_rows=db.execute('SELECT id,request_id,account_number,delta_cents,balance_after FROM ledger ORDER BY id').fetchall()
+        server.backup_before_auth(self.data)
+        self.run_core('init');self.run_core('init')
+        with connection(self.data) as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],3)
+            self.assertEqual(db.execute('SELECT id,request_id,account_number,delta_cents,balance_after FROM ledger ORDER BY id').fetchall(),old_rows)
+            self.assertEqual(db.execute("SELECT count(*) FROM funding_events WHERE kind='opening'").fetchone()[0],1)
+        self.assertTrue(list((self.data.parent/'backups').glob('before-credit-model-*.sqlite3')))
+        auth=server.Auth(self.data);auth.login('legacyadmin','Temporary-Legacy-Admin-2027')
+        state=self.run_core('list',1,'','all',actor='1')
+        self.assertEqual((state['savings_funds'],state['legacy_funds'],state['debt']),('100.00','75.00','30.00'))
+        self.run_core('reclassify','654321','123456','75',actor='1')
+        self.assertEqual(self.balance(),'175.00')
+        self.assertEqual(self.balance('654322'),'-30.00')
         self.invariant()
 
     def test_http_end_to_end_and_request_conflict(self):
@@ -385,7 +407,7 @@ class BankTests(unittest.TestCase):
             self.assertEqual(request('POST','/api/create',{},bad)[0],403)
             self.assertEqual(request('POST','/api/create',{'number':'123456','type':'savings'},headers)[0],400)
             self.assertEqual(post('create',number='123456',type='savings')[0],200)
-            self.assertEqual(post('create',number='654321',type='credit')[0],200)
+            self.assertEqual(post('create',number='654321',type='savings')[0],200)
             self.assertEqual(post('deposit',number='123456',amount='100')[0],200)
             key='http-transfer-test'
             self.assertEqual(post('transfer',number='123456',target='654321',amount='10',request_id=key)[0],200)
@@ -469,9 +491,9 @@ class AuthTests(unittest.TestCase):
 
     def test_normal_user_sees_only_owned_accounts_and_summary(self):
         self.run_core('create','123456','savings',actor=self.alice['id'])
-        self.run_core('create','654321','credit',actor=self.bob['id'])
-        self.run_core('deposit','123456','100',actor=self.alice['id'])
-        self.run_core('deposit','654321','200',actor=self.bob['id'])
+        self.run_core('create','654321','savings',actor=self.bob['id'])
+        self.run_core('deposit','123456','100',actor=self.admin['id'])
+        self.run_core('deposit','654321','200',actor=self.admin['id'])
         alice=self.run_core('list',1,'','all',actor=self.alice['id'])
         self.assertEqual((alice['total'],alice['net']),(1,'100.00'))
         self.assertEqual(alice['accounts'][0]['owner_id'],self.alice['id'])
@@ -492,8 +514,8 @@ class AuthTests(unittest.TestCase):
     def test_transfer_receipts_hide_counterparty_balance(self):
         self.run_core('create','123456','savings',actor=self.alice['id'])
         self.run_core('create','654321','savings',actor=self.bob['id'])
-        self.run_core('deposit','123456','100',actor=self.alice['id'])
-        bob_deposit=self.run_core('deposit','654321','7',actor=self.bob['id'])
+        self.run_core('deposit','123456','100',actor=self.admin['id'])
+        bob_deposit=self.run_core('deposit','654321','7',actor=self.admin['id'])
         sent=self.run_core('transfer','123456','654321','10',actor=self.alice['id'],request_id='private-transfer-test')
         self.assertEqual(sent['transaction']['balance'],'90.00')
         self.assertIsNone(sent['transaction']['target_balance'])
@@ -521,10 +543,11 @@ class AuthTests(unittest.TestCase):
 
     def test_account_assignment_preserves_balance_and_records_audit(self):
         self.run_core('create','123456','savings',actor=self.admin['id'])
-        self.run_core('deposit','123456','42.50',actor=self.admin['id'])
         self.run_core('assign','123456',self.alice['id'],actor=self.bob['id'],valid=False)
         self.run_core('assign','123456',self.alice['id'],actor=self.admin['id'])
+        self.run_core('deposit','123456','42.50',actor=self.admin['id'])
         self.assertEqual(self.run_core('show','123456',actor=self.alice['id'])['balance'],'42.50')
+        self.run_core('assign','123456',self.admin['id'],actor=self.admin['id'],valid=False)
         self.run_core('assign','123456',self.alice['id'],actor=self.admin['id'])
         with connection(self.data) as db:self.assertEqual(db.execute('SELECT count(*) FROM account_assignments').fetchone()[0],1)
         self.invariant()
@@ -559,6 +582,185 @@ class AuthTests(unittest.TestCase):
             self.assertEqual(request('POST','/api/auth/logout',{},token,csrf)[0],200)
             self.assertEqual(request('GET','/api/accounts',token=token)[0],401)
         finally:http.shutdown();thread.join(timeout=5);http.server_close()
+
+
+class CreditModelTests(unittest.TestCase):
+    tearDown=BankTests.tearDown
+    run_core=BankTests.run_core
+    invariant=BankTests.invariant
+    balance=BankTests.balance
+    state=BankTests.state
+
+    def setUp(self):
+        BankTests.setUp(self)
+        self.run_core('init')
+        self.auth=server.Auth(self.data)
+        self.admin=self.auth.create('admin','Temporary-Credit-Admin-2027',setup=True)
+        self.user=self.auth.create('student','Temporary-Credit-Student-2027')
+        for number,kind in [('123456','savings'),('654321','credit'),('654322','credit')]:
+            self.run_core('create',number,kind,actor=self.user['id'])
+
+    def grant(self,limit='3000',request_id=None):
+        return self.run_core('approve',self.user['id'],limit,'课程项目授信审批',actor=self.admin['id'],request_id=request_id)
+
+    def facility(self):
+        return self.run_core('facilities',actor=self.user['id'])['facilities'][0]
+
+    def test_multiple_credit_accounts_share_one_limit(self):
+        self.grant()
+        self.run_core('consume','654321','2000','电脑设备',actor=self.user['id'])
+        self.run_core('consume','654322','1000','课程教材',actor=self.user['id'])
+        self.run_core('consume','654322','0.01','校园食堂',actor=self.user['id'],valid=False)
+        self.assertEqual((self.facility()['used'],self.facility()['available']),('3000.00','0.00'))
+        self.run_core('create','654323','credit',actor=self.user['id'])
+        self.assertEqual(self.facility()['available'],'0.00')
+        self.invariant()
+
+    def test_customers_cannot_mint_cash_and_savings_do_not_auto_grant(self):
+        self.run_core('deposit','123456','10000',actor=self.user['id'],valid=False)
+        self.run_core('deposit','123456','10000',actor=self.admin['id'])
+        self.assertEqual(self.facility()['approved'],'0.00')
+        self.grant()
+        self.run_core('withdraw','123456','5000',actor=self.admin['id'])
+        self.assertEqual(self.facility()['approved'],'3000.00')
+        self.run_core('withdraw','123456','1',actor=self.user['id'],valid=False)
+        with connection(self.data) as db:self.assertEqual(db.execute('SELECT savings_snapshot FROM limit_decisions').fetchone()[0],1000000)
+        self.invariant()
+
+    def test_repayment_debits_savings_and_restores_credit_atomically(self):
+        self.grant()
+        self.run_core('deposit','123456','1000',actor=self.admin['id'])
+        self.run_core('consume','654321','800','校园书店',actor=self.user['id'])
+        self.run_core('repay','123456','654321','500',actor=self.user['id'])
+        self.assertEqual((self.balance('123456'),self.balance('654321')),('500.00','-300.00'))
+        self.assertEqual(self.facility()['available'],'2700.00')
+        self.run_core('repay','123456','654321','300.01',actor=self.user['id'],valid=False)
+        self.assertEqual(self.balance('123456'),'500.00')
+        self.invariant()
+
+    def test_lowering_limit_never_erases_debt(self):
+        self.grant('1000')
+        self.run_core('deposit','123456','1000',actor=self.admin['id'])
+        self.run_core('consume','654321','800','教学设备',actor=self.user['id'])
+        self.grant('500')
+        self.assertTrue(self.facility()['over_limit'])
+        self.assertEqual((self.facility()['used'],self.facility()['available']),('800.00','0.00'))
+        self.run_core('consume','654322','1','校园食堂',actor=self.user['id'],valid=False)
+        self.run_core('repay','123456','654321','400',actor=self.user['id'])
+        self.assertEqual(self.facility()['available'],'100.00')
+        self.grant('0')
+        self.assertEqual(self.balance('654321'),'-400.00')
+        self.invariant()
+
+    def test_credit_cash_and_cross_owner_repayment_are_rejected(self):
+        self.grant()
+        self.run_core('deposit','654321','1',actor=self.admin['id'],valid=False)
+        self.run_core('withdraw','654321','1',actor=self.admin['id'],valid=False)
+        self.run_core('transfer','123456','654321','1',actor=self.user['id'],valid=False)
+        self.run_core('consume','123456','1','校园食堂',actor=self.user['id'],valid=False)
+        self.run_core('consume','654321','100','课程教材',actor=self.user['id'])
+        self.run_core('create','111111','savings',actor=self.admin['id'])
+        self.run_core('deposit','111111','100',actor=self.admin['id'])
+        self.run_core('repay','111111','654321','1',actor=self.admin['id'],valid=False)
+        self.invariant()
+
+    def test_repayment_failure_and_crash_leave_no_half_transaction(self):
+        self.grant();self.run_core('deposit','123456','1000',actor=self.admin['id'])
+        self.run_core('consume','654321','800','课程教材',actor=self.user['id'])
+        self.run_core('repay','123456','654321','100',actor=self.user['id'],env={'BANK_FAILPOINT':'after_debit'},valid=False)
+        self.run_core('repay','123456','654321','100',actor=self.user['id'],env={'BANK_CRASHPOINT':'before_commit'},crash=True)
+        self.assertEqual((self.balance(),self.balance('654321')),('1000.00','-800.00'))
+        self.invariant()
+
+    def test_repayment_lost_response_replays_once(self):
+        self.grant();self.run_core('deposit','123456','1000',actor=self.admin['id'])
+        self.run_core('consume','654321','800','课程教材',actor=self.user['id'])
+        key='repay-after-commit'
+        self.run_core('repay','123456','654321','100',actor=self.user['id'],request_id=key,env={'BANK_CRASHPOINT':'after_commit'},crash=True)
+        result=self.run_core('repay','123456','654321','100',actor=self.user['id'],request_id=key)
+        self.assertTrue(result['replayed'])
+        self.assertEqual((self.balance(),self.balance('654321')),('900.00','-700.00'))
+        self.invariant()
+
+    def test_approval_requires_admin_and_preserves_audit(self):
+        self.run_core('approve',self.user['id'],'100','越权授信测试',actor=self.user['id'],valid=False)
+        first=self.grant('3000',request_id='approval-repeat-key')
+        self.assertTrue(self.grant('3000',request_id='approval-repeat-key')['replayed'])
+        self.run_core('approve',self.user['id'],'2000','课程项目授信审批',actor=self.admin['id'],request_id='approval-repeat-key',valid=False)
+        self.assertEqual(self.run_core('receipt','approval-repeat-key',actor=self.user['id'])['transaction'],first['transaction'])
+        with connection(self.data) as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM limit_decisions').fetchone()[0],1)
+            for query in ['DELETE FROM limit_decisions','UPDATE limit_decisions SET new_limit=0','DELETE FROM funding_events']:
+                with self.assertRaises(sqlite3.IntegrityError):db.execute(query)
+        self.invariant()
+
+    def test_concurrent_cards_cannot_exceed_shared_credit(self):
+        self.grant('100')
+        def task(index):
+            env=dict(os.environ,BANK_ACTOR_ID=self.user['id']);env.pop('BANK_FAILPOINT',None);env.pop('BANK_CRASHPOINT',None)
+            result=subprocess.run([str(server.EXE),'--api',str(self.data),'consume','654321' if index%2 else '654322','10','并发消费测试',str(uuid.uuid4())],capture_output=True,text=True,timeout=30,env=env)
+            self.assertIn(result.returncode,[0,1],result.stdout+result.stderr)
+            return result.returncode
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:results=list(pool.map(task,range(20)))
+        self.assertEqual(results.count(0),10)
+        self.assertEqual(self.facility()['used'],'100.00')
+        self.invariant()
+
+    def test_positive_legacy_credit_is_preserved_until_explicit_reclassification(self):
+        with connection(self.data) as db:
+            # 模拟升级前的正余额及对应历史凭证；测试不使用真实数据库。
+            original={'request_id':'legacy-positive-key','kind':'deposit','number':'654321','amount':'75.00','balance':'75.00'}
+            db.execute('UPDATE accounts SET balance_cents=7500 WHERE number=?',('654321',))
+            db.execute('INSERT INTO requests(request_id,payload,result_json) VALUES(?,?,?)',('legacy-positive-key','legacy-positive',json.dumps(original)))
+            db.execute("INSERT INTO ledger(request_id,account_number,kind,delta_cents,balance_after,created_at) VALUES('legacy-positive-key','654321','deposit',7500,7500,'2026-12-31T00:00:00Z')")
+            db.execute("INSERT INTO funding_events(event_key,request_id,account_number,kind,delta_cents) VALUES('legacy-positive-key','legacy-positive-key','654321','import',7500)")
+        self.grant()
+        self.assertTrue(self.run_core('show','654321',actor=self.user['id'])['legacy_credit'])
+        self.run_core('consume','654321','1','课程教材',actor=self.user['id'],valid=False)
+        self.run_core('reclassify','654321','123456','74',actor=self.admin['id'],valid=False)
+        self.assertEqual(self.balance('654321'),'75.00')
+        self.run_core('reclassify','654321','123456','75',actor=self.user['id'],valid=False)
+        self.run_core('reclassify','654321','123456','75',actor=self.admin['id'])
+        self.assertEqual((self.balance(),self.balance('654321')),('75.00','0.00'))
+        self.assertEqual(self.run_core('receipt','legacy-positive-key')['transaction'],original)
+        self.invariant()
+
+    def test_reconciliation_detects_unjournaled_changes(self):
+        self.run_core('deposit','123456','100',actor=self.admin['id'])
+        self.assertTrue(self.run_core('reconcile',actor=self.admin['id'])['balanced'])
+        with connection(self.data) as db:db.execute("UPDATE accounts SET balance_cents=balance_cents+1 WHERE number='123456'")
+        report=self.run_core('reconcile',actor=self.admin['id'])
+        self.assertFalse(report['balanced']);self.assertEqual(report['account_mismatches'],1)
+        self.run_core('reconcile',actor=self.user['id'],valid=False)
+
+
+    def test_http_credit_workflow_enforces_roles_and_reconciles(self):
+        http=HTTPServer(('127.0.0.1',0),server.make_handler(self.data))
+        thread=threading.Thread(target=http.serve_forever,daemon=True);thread.start()
+        admin_token,admin_state=self.auth.login('admin','Temporary-Credit-Admin-2027')
+        user_token,user_state=self.auth.login('student','Temporary-Credit-Student-2027')
+        def request(command,body=None,admin=False,get=False):
+            token,state=(admin_token,admin_state) if admin else (user_token,user_state)
+            headers={'Content-Type':'application/json','X-Bank-Client':'local-ui','X-CSRF-Token':state['csrf'],'Cookie':'bank_session_'+str(http.server_port)+'='+token}
+            conn=HTTPConnection('127.0.0.1',http.server_port,timeout=30)
+            payload=dict(body or {})
+            if not get:payload.setdefault('request_id',str(uuid.uuid4()))
+            conn.request('GET' if get else 'POST','/api/'+command,body=None if get else json.dumps(payload),headers=headers)
+            response=conn.getresponse();result=(response.status,json.loads(response.read()));conn.close();return result
+        try:
+            self.assertEqual(request('deposit',{'number':'123456','amount':'1000'})[0],403)
+            self.assertEqual(request('deposit',{'number':'123456','amount':'1000'},admin=True)[0],200)
+            grant={'user_id':self.user['id'],'limit':'3000','reason':'课程授信审批'}
+            self.assertEqual(request('approve',grant)[0],403)
+            self.assertEqual(request('approve',grant,admin=True)[0],200)
+            self.assertEqual(request('consume',{'number':'654321','amount':'800','note':'校园书店'})[0],200)
+            self.assertEqual(request('repay',{'number':'123456','target':'654321','amount':'500'})[0],200)
+            status,result=request('facilities',get=True)
+            self.assertEqual(status,200);self.assertEqual(result['facilities'][0]['available'],'2700.00')
+            self.assertEqual(request('reconcile',get=True)[0],403)
+            self.assertTrue(request('reconcile',get=True,admin=True)[1]['balanced'])
+        finally:http.shutdown();thread.join(timeout=5);http.server_close()
+        self.invariant()
 
 
 if __name__ == '__main__':

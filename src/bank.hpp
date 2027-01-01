@@ -1,14 +1,20 @@
 #pragma once
 #include "database.hpp"
+#include <algorithm>
 
 namespace bank {
 struct Request {
     std::string command, number, target, type, id;
     Money cents = 0;
-    std::string owner;
+    std::string owner, note;
 };
+struct Facility { Money limit=0,used=0,savings=0; Money available()const{return std::max<Money>(0,limit-used);} };
 class Bank {
     Database db_;
+    Facility facility(Money user);
+    std::string facilityJson(Money user);
+    void funding(const std::string& key,const std::string& request,const std::string& account,const std::string& kind,Money delta);
+    void saveReceipt(const std::string& id,const std::string& payload,const std::string& result,const std::string& time);
     Money actor_ = 0;
     bool admin_ = true;
     void refreshActor();
@@ -32,6 +38,9 @@ public:
     std::string receipt(const std::string& id);
     std::string importLegacy(const std::string& path, const std::string& id);
     std::string show(const std::string& number);
+    std::string facilities();
+    std::string approve(const std::string& user,Money limit,const std::string& reason,const std::string& id);
+    std::string reconciliation();
     std::string assign(const std::string& number, const std::string& user);
 };
 }
