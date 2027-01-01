@@ -1,0 +1,8 @@
+.build/
+data/
+accounts.db
+accounts.db.tmp
+__pycache__/
+bank
+bank.exe
+.DS_Store

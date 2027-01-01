@@ -1,38 +1,120 @@
-# Bank Account Management System
+# 青屿 · Bank Account Management System
 
-A console-based C++ coursework project demonstrating inheritance and runtime polymorphism. The interface and code comments are in Chinese.
+C++ 面向对象课程设计：银行账户管理系统。保留独立的中文控制台版本，新增本地 HTML 管理界面；储蓄与信用账户的规则由同一份 C++ 代码执行。
 
-## Design
+![网页界面预览](preview.png)
 
-- `Account`: abstract base class holding an account number and balance, with a virtual destructor and pure virtual withdrawal and account-type methods.
-- `SavingAccount`: withdrawals cannot exceed the current balance.
-- `CreditAccount`: withdrawals may use an overdraft allowance calculated from the balance immediately before each withdrawal.
-- `Bank`: manages up to 1,000 accounts using `std::vector<std::unique_ptr<Account>>`. Account deletion and program exit automatically release account memory. Calls through base-class pointers dispatch to each derived account's implementation.
+预览中的账号和金额均为测试示例；首次启动时账户列表为空。
 
-Supported operations: create, delete, balance enquiry, deposit, withdrawal, and account-type enquiry. Account numbers must be integers from `100000` through `999999`; duplicates are rejected. Deposits and withdrawals must be positive whole-number amounts that fit in a C++ `int`. Invalid, fractional, or overflowing input is rejected; end-of-input exits cleanly. Balances are displayed with two decimal places.
+## 新版功能
 
-## Credit allowance
+- 深绿色、米白色响应式网页：余额总览、账户统计、透支欠款、搜索、类型筛选、分页及操作弹窗。
+- 创建储蓄 / 信用账户，存款、取款、查询与删除；删除前必须结清余额和欠款。
+- 取消原先 1,000 个账户的固定上限，改用 `std::map<Number, std::unique_ptr<Account>>` 动态分配内存。已测试 10,051 个账户的读取、分页和交易；实际容量取决于内存、磁盘和运行速度，并非无限容量。
+- 账号支持 **6–12 位数字**，不允许以 0 开头或重复。
+- 金额最多两位小数，使用 **64 位整数，单位为分**。单次交易与单账户正余额上限均为 900 亿元。
+- 每次成功操作后保存本地数据，重启后可继续使用。写临时文件后替换正式文件；发现损坏的数据文件时停止操作，不会自动覆盖它。
+- 页面无需联网下载字体、图标或脚本，没有第三方 Python 包依赖。
 
-| Current positive balance | Allowance |
-| --- | --- |
-| Up to 10,000 | 5% of balance |
-| Above 10,000, up to 100,000 | 7.5% of balance |
-| Above 100,000, up to 200,000 | 10% of balance |
-| Above 200,000 | 15% of balance |
+## 启动网页版
 
-The rate applies to the whole balance. Deposits immediately affect the next withdrawal's allowance. A zero or negative balance has zero allowance, so further withdrawals require a deposit restoring sufficient available funds. For example, depositing 1,000 into a new credit account permits a withdrawal of 1,050, leaving a balance of -50.
+需要 **Python 3.9+**，以及支持 **C++17** 的 `g++` 或 `clang++`。Windows 使用支持 C++17 的 MinGW-w64，并将编译器加入 PATH；macOS 可使用已安装的 Command Line Tools。
 
-## Build and run
+将整个项目文件夹复制到电脑或 U 盘，保持以下文件结构：
 
-Requires a C++17 compiler. From the directory containing `main.cpp`:
+```text
+bank-accounting-system/
+├── main.cpp
+├── server.py
+├── start.command
+├── start.bat
+├── test_bank.py
+├── README.md
+└── web/
+    └── index.html
+```
+
+**macOS：** 双击 `start.command`，或在项目文件夹打开终端执行：
+
+```bash
+python3 server.py --open
+```
+
+如果启动脚本缺少执行权限，可先执行 `chmod +x start.command`，或直接运行上面的 Python 命令。
+
+**Windows：** 双击 `start.bat`，或执行：
+
+```bat
+py -3 server.py --open
+```
+
+首次启动会自动编译 C++ 引擎，然后在浏览器打开 **http://127.0.0.1:8080**。关闭页面不会停止服务；在启动窗口按 `Ctrl+C` 退出。若端口被占用，可指定其他端口：
+
+```bash
+python3 server.py --port 8088 --open
+```
+
+**不要直接双击 `web/index.html` 来进行交易：网页需要通过本地服务连接 C++ 引擎。**
+
+## 数据保存
+
+- 网页版默认数据文件：项目目录下的 `data/accounts.db`；首次成功创建账户后生成。
+- 如需备份，关闭服务后复制整个 `data` 文件夹。拔出 U 盘前先关闭服务并安全弹出。
+- 如需自定义位置：`python3 server.py --data /path/to/accounts.db --open`。
+- `.build/` 保存本机生成的程序；更换电脑或操作系统后删除此文件夹，让服务重新编译。
+- `data/`、编译产物和临时文件均由 `.gitignore` 排除，账户数据不会随源码上传。
+- 网页服务串行处理交易，并通过系统文件锁阻止两个网页服务同时打开同一数据文件。**不要同时使用控制台程序修改同一文件**；控制台程序不持有该服务锁。
+
+## 单独运行 C++ 控制台版
 
 ```bash
 g++ -std=c++17 -Wall -Wextra -Wpedantic main.cpp -o bank
 ./bank
 ```
 
-On Windows, build as `bank.exe` and run `bank.exe`. Use a UTF-8 terminal for the Chinese interface.
+Windows 将输出名改为 `bank.exe`，然后运行 `bank.exe`。使用 UTF-8 终端。
 
-## Scope
+控制台默认在当前目录保存 `accounts.db`。也可指定数据文件：
 
-This is an educational, single-process simulation. Accounts exist only in memory and are lost on exit. Balances use `double`, as in the original coursework, and are not intended for production financial calculations. Deleting an account removes its balance or debt without settlement; no persistence, login, or real banking integration is included.
+```bash
+./bank data/accounts.db
+```
+
+如果指定路径包含尚未存在的文件夹，请先创建该文件夹。已有六位账号可以继续使用；旧版程序只在内存中保存数据，没有旧文件需要迁移。
+
+## 继承与多态
+
+```text
+Account（抽象基类，虚析构函数）
+├── SavingAccount：余额内取款
+└── CreditAccount：可在透支额度内取款
+
+Bank → map<Number, unique_ptr<Account>>
+```
+
+`Account::withdraw()` 和 `Account::type()` 是纯虚函数，`CreditAccount` 还重写了 `allowance()`。`Bank` 通过基类指针调用派生类方法，展示运行时多态。Python 仅提供本地 HTTP 桥接与启动编译；存取款校验、额度、账户管理及数据文件读写均在 C++ 中完成。
+
+## 信用账户规则
+
+| 取款前的正余额 | 透支额度 |
+| --- | --- |
+| 不超过 10,000 元 | 余额的 5% |
+| 超过 10,000 元，不超过 100,000 元 | 余额的 7.5% |
+| 超过 100,000 元，不超过 200,000 元 | 余额的 10% |
+| 超过 200,000 元 | 余额的 15% |
+
+比例作用于全部正余额，额度向下取整到分；余额为零或负数时额度为零。存款立即影响下一次取款额度。例如信用账户存入 1,000 元后，可以取出 1,050 元，余额变为 -50 元；须存款偿还后再继续取款。
+
+## 测试
+
+```bash
+python3 test_bank.py
+```
+
+12 组自动化测试覆盖金额精度、额度边界、重复及非法账号、持久化、保存失败、损坏文件保护、10,051 个账户、搜索分页、服务锁，以及 HTTP 接口与并发请求。测试仅使用临时文件，不会修改实际账户数据。
+
+已在 macOS 上编译并进行 AddressSanitizer / UndefinedBehaviorSanitizer 检查。提供了 Windows 启动脚本与文件替换分支，尚未在 Windows 实机验证。
+
+## 使用范围
+
+这是本机课程设计演示，默认只监听 `127.0.0.1`，没有登录认证、交易流水、多人协作或真实银行接入。数据使用本地文本文件保存；每次命令会载入账户数据，修改后重写文件，适合课程展示与中小规模演示。大规模长期使用应改为数据库和完整的事务管理。

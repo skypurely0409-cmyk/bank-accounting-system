@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>青屿 · 账户管理</title>
+<style>
+:root{--ink:#163c38;--muted:#73827e;--green:#1d6655;--mint:#e9f4ed;--line:#e3e9e4;--paper:#f5f7f3;--red:#b94d49;--white:#fff;--gold:#d6a65c}
+[hidden]{display:none!important}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:14px}button,input,select{font:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.45}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #83b9a8;outline-offset:3px}svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}.shell{display:grid;grid-template-columns:228px minmax(0,1fr);min-height:100vh}.sidebar{background:#103d35;color:#bed0c7;padding:36px 22px;display:flex;flex-direction:column;position:fixed;inset:0 auto 0 0;width:228px}.brand{display:flex;align-items:center;gap:12px;color:#fff;font-size:23px;font-weight:650;letter-spacing:3px}.brand-mark{width:38px;height:38px;display:grid;place-items:center;border:1px solid #6e9a81;border-radius:13px;color:#d0e3ac;transform:rotate(-8deg)}.brand-mark svg{width:25px;height:25px}.brand small{display:block;font-size:9px;letter-spacing:3px;font-weight:500;color:#a3c4b1;margin-top:7px}.nav-label{font-size:10px;letter-spacing:2px;color:#81a69a;margin:58px 14px 17px}.nav{display:flex;align-items:center;gap:12px;width:100%;padding:15px 16px;border:0;border-radius:10px;color:#d9e8df;background:#265348;text-align:left}.nav svg{width:18px}.sidebar-note{margin-top:auto;border:1px solid #3a6152;border-radius:12px;padding:18px 15px;line-height:1.8;font-size:12px;color:#a8c4b6}.sidebar-note b{display:flex;align-items:center;gap:8px;color:#d5e6d9;font-weight:500;margin-bottom:7px}.dot{width:6px;height:6px;border-radius:50%;background:#9ac295;display:inline-block}.sidebar-foot{font-size:10px;letter-spacing:2px;color:#86a697;padding:22px 2px 0}.main{grid-column:2;padding:0 46px 25px;max-width:1700px;width:100%;margin:auto}.topbar{height:85px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}.topbar span:first-child{display:flex;gap:9px;align-items:center}.topbar .badge-local{background:#eaf0e7;border:1px solid #dce6d7;color:#567052;border-radius:20px;padding:7px 12px;font-size:11px;display:flex;gap:7px;align-items:center}.page-head{display:flex;justify-content:space-between;align-items:center;margin:38px 0 28px;gap:15px}.eyebrow{font-size:10px;letter-spacing:2px;color:#7d9487;margin:0 0 10px}.page-head h1{font-size:30px;font-weight:600;letter-spacing:1px;margin:0 0 10px}.page-head p{font-size:13px;color:var(--muted);margin:0;line-height:1.7}.btn{border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);padding:11px 16px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:500;font-size:13px;transition:background .15s,transform .15s}.btn:hover{background:#f0f5ef}.btn.primary{color:#fff;background:var(--green);border-color:var(--green)}.btn.primary:hover{background:#155344}.btn.danger{background:var(--red);border-color:var(--red);color:#fff}.btn svg{width:16px;height:16px}.stats{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:18px}.stat{border:1px solid var(--line);border-radius:14px;padding:23px 24px;background:#fff;min-height:150px}.stat.featured{background:#1e5045;border-color:#1e5045;color:#fff;position:relative;overflow:hidden}.stat.featured:after{content:"";position:absolute;width:180px;height:180px;border:1px solid #ffffff0e;border-radius:50%;right:-40px;top:3px;box-shadow:0 0 0 30px #ffffff04,0 0 0 60px #ffffff03;pointer-events:none}.stat-label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}.stat-label svg{width:16px;height:16px}.featured .stat-label{color:#bed3c4}.stat-value{font-size:30px;font-weight:600;letter-spacing:-.7px;margin-top:17px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.stat-value .currency{font-size:19px;font-weight:400;margin-right:5px;color:#bfd4bd}.stat-foot{font-size:11px;color:#85918b;margin-top:13px;line-height:1.5}.featured .stat-foot{color:#b1c8b9}.stat-foot b{font-weight:500;color:#39705d}.stat-icon{float:right;width:33px;height:33px;border-radius:9px;background:#f0f5ec;display:grid;place-items:center;margin-top:-3px}.stat-icon svg{color:#6f8b6b;width:17px}.workspace{margin-top:28px;display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:22px;align-items:start}.panel{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}.panel-head{display:flex;justify-content:space-between;align-items:center;padding:24px 24px 19px;gap:10px}.panel-head h2{font-size:16px;font-weight:600;margin:0;display:flex;gap:10px;align-items:center}.count{font-size:10px;border-radius:5px;background:#edf2e9;color:#6c8568;padding:3px 6px;font-weight:400}.icon-btn{display:grid;place-items:center;background:none;border:1px solid var(--line);border-radius:7px;width:32px;height:32px;color:#7b8f83}.icon-btn:hover{background:#f0f5ed}.icon-btn svg{width:16px}.toolbar{display:flex;gap:12px;padding:0 24px 20px;align-items:center}.search{position:relative;flex:1;min-width:0}.search svg{position:absolute;left:12px;top:11px;width:16px;height:16px;color:#8c9b90}.search input{width:100%;padding:11px 10px 11px 37px;border:1px solid var(--line);border-radius:7px;font-size:12px;color:var(--ink);background:#fbfcfa}.search input::placeholder{color:#9aa59d}.toolbar select{max-width:125px;padding:10px 8px;border:1px solid var(--line);border-radius:7px;background:#fff;color:#52695d;font-size:12px}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left}thead{background:#f7f9f5;color:#8a978d;font-size:10px;letter-spacing:.5px}th{font-weight:500;padding:13px 17px}th:first-child,td:first-child{padding-left:24px}td{padding:19px 17px;font-size:12px;border-bottom:1px solid #edf0eb;vertical-align:middle}td.number{font-variant-numeric:tabular-nums;font-weight:550;letter-spacing:.6px;color:#3a5448}.account-icon{width:28px;height:28px;background:#f1f5ec;display:inline-grid;place-items:center;border-radius:8px;margin-right:9px;vertical-align:middle;color:#789269}.account-icon svg{width:15px;height:15px}.tag{font-size:10px;border-radius:5px;padding:5px 8px;background:#edf4ea;color:#66835a}.tag.credit{background:#f7f0e4;color:#9d7e4a}.balance{font-weight:600;font-variant-numeric:tabular-nums}.negative{color:var(--red)!important}.row-actions{display:flex;gap:12px}.text-btn{border:0;background:none;color:#4b7b65;padding:3px 0;font-size:11px}.text-btn:hover{text-decoration:underline}.text-btn.delete{color:#a79c8f}.pagination{padding:17px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;color:#8a968b;font-size:11px}.pager{display:flex;align-items:center;gap:10px}.pager button{border:1px solid var(--line);background:#fff;border-radius:5px;width:27px;height:27px;color:#5e7866;display:grid;place-items:center}.pager svg{width:13px;height:13px}.side-stack{display:grid;gap:18px}.quick{padding:24px 21px}.side-title{font-size:13px;font-weight:600;margin:0 0 19px}.quick-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}.quick-action{padding:17px 4px 13px;border:1px solid #e4ebe0;border-radius:9px;color:#42664f;background:#fcfdfb;display:flex;align-items:center;flex-direction:column;gap:10px;font-size:12px}.quick-action:hover{background:#edf4e9;border-color:#bdceae}.quick-action svg{width:21px}.quick p{font-size:11px;line-height:1.8;color:#97a18e;margin:16px 0 0}.rules{padding:23px 21px;background:#f0f3e9;border-color:#e3e8d9}.rules-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}.rules-header svg{color:#819568;width:17px}.rules .side-title{margin:0}.rules p{font-size:11px;line-height:1.8;color:#89927b;margin:8px 0 17px}.rate{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e0e5d7;padding:11px 0;font-size:11px;color:#7f8b70}.rate:last-of-type{border:0;padding-bottom:0}.rate b{font-size:13px;font-weight:550;color:#547041}.info-link{font-size:10px;line-height:1.8;margin-top:16px;border-top:1px solid #e0e5d7;padding-top:14px;color:#8a947d}.bottom-note{display:flex;justify-content:space-between;font-size:10px;color:#93a18f;padding-top:24px;line-height:1.8;gap:15px}.save-state{display:flex;align-items:center;gap:6px}.save-state svg{width:12px;height:12px}.empty{text-align:center;padding:55px 15px;color:#84947e}.empty svg{width:35px;height:35px;color:#a2b299}.empty h3{font-size:14px;color:#4f6d55;font-weight:500;margin:15px 0 8px}.empty p{font-size:12px;line-height:1.8;margin:0}.empty .btn{margin-top:20px;font-size:12px}.error-banner{background:#fff0ed;color:#a74c43;border:1px solid #edcdc6;padding:14px 18px;border-radius:10px;font-size:12px;margin:20px 0;line-height:1.8;display:none}.toast{position:fixed;bottom:30px;left:50%;transform:translate(-50%,15px);padding:13px 22px;border:1px solid #c5d7c1;border-radius:10px;background:#fff;color:#316547;box-shadow:0 12px 35px #183d2518;opacity:0;pointer-events:none;transition:.2s;z-index:10;font-size:13px;max-width:90vw}.toast.show{opacity:1;transform:translate(-50%,0)}dialog{width:min(450px,calc(100vw - 30px));border:1px solid #dce5d7;padding:0;border-radius:18px;color:var(--ink);box-shadow:0 35px 100px #102e3733}dialog::backdrop{background:#153d354d;backdrop-filter:blur(4px)}.dialog-head{padding:25px 27px 18px;display:flex;justify-content:space-between;align-items:center}.dialog-head h2{font-size:19px;margin:0}.dialog-body{padding:0 27px 26px}.dialog-sub{color:#889680;font-size:12px;line-height:1.8;margin:0 0 24px}.field{display:block;margin-bottom:19px}.field span{font-size:12px;display:block;margin:0 0 9px}.field input,.field select{display:block;width:100%;border:1px solid #dce5d6;border-radius:8px;padding:12px;background:#fbfcf9;color:var(--ink);font-size:14px}.field small{display:block;font-size:10px;color:#9aa58e;margin-top:8px;line-height:1.5}.dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:24px}.form-error{background:#fff1ee;color:#ad5148;border-radius:7px;padding:11px;font-size:12px;line-height:1.7}.form-error:empty{display:none}.delete-warning{background:#fbf3e9;color:#9a7c55;padding:16px;font-size:12px;line-height:1.9;border-radius:8px;margin:15px 0}.available{font-size:11px;color:#79916c;background:#f0f5ec;padding:11px;border-radius:7px;margin-top:-6px;margin-bottom:18px;line-height:1.8}.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+@media(min-width:1450px){.main{padding-left:60px;padding-right:60px}.workspace{grid-template-columns:minmax(0,1fr) 300px}td{padding-top:23px;padding-bottom:23px}}
+@media(max-width:1180px){.shell{grid-template-columns:190px minmax(0,1fr)}.sidebar{width:190px;padding:30px 18px}.main{padding:0 25px 25px}.workspace{grid-template-columns:minmax(0,1fr)}.side-stack{grid-template-columns:1fr 1fr}.stat{padding:20px}.stat-value{font-size:26px}.rules p{margin-bottom:4px}.rate{padding:7px 0}.brand{font-size:20px}}
+@media(max-width:760px){.shell{display:block}.sidebar{position:static;width:100%;padding:16px 20px;display:block}.brand{font-size:19px}.brand small{display:none}.brand-mark{width:31px;height:31px}.sidebar .nav-label,.sidebar .nav,.sidebar-note,.sidebar-foot{display:none}.main{padding:0 18px 22px}.topbar{height:57px;font-size:10px}.page-head{margin:25px 0 22px;align-items:flex-start}.page-head h1{font-size:25px}.page-head p{font-size:11px}.page-head .btn{padding:10px 12px;white-space:nowrap;font-size:11px}.eyebrow{font-size:9px}.stats{grid-template-columns:1fr 1fr;gap:12px}.stat.featured{grid-column:span 2}.stat{padding:19px;min-height:125px}.stat-value{font-size:26px;margin-top:12px}.stat-label{font-size:11px}.stat-foot{font-size:10px}.workspace{margin-top:22px;gap:17px}.side-stack{grid-template-columns:1fr 1fr;gap:12px}.quick,.rules{padding:18px 15px}.panel-head{padding:20px 17px 16px}.toolbar{padding:0 17px 17px;gap:8px}.toolbar select{font-size:11px}.search input{font-size:11px}.panel-head h2{font-size:14px}.pagination{padding:15px 17px}.bottom-note{display:block}.bottom-note>span{display:flex;margin-bottom:5px}.account-icon{display:none}td,th{padding-left:12px;padding-right:12px}th:first-child,td:first-child{padding-left:17px}.quick p{font-size:10px}.rate{font-size:10px}.info-link{font-size:9px}}
+@media(max-width:760px){.page-head{display:block}.page-head .btn{margin-top:17px}.table-wrap{overflow:visible}table{white-space:normal}thead{display:none}tbody{display:block}tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px;padding:18px 17px;border-bottom:1px solid #edf0eb}td{display:block;border:0;padding:0!important}td.number{font-size:12px}td.balance{font-size:17px}td:nth-child(2){text-align:right}td:last-child .row-actions{gap:15px}}
+@media(max-width:480px){.side-stack{grid-template-columns:1fr}.quick-actions{grid-template-columns:1fr 1fr}.quick p{font-size:11px}.rate{font-size:12px;padding:10px 0}.info-link{font-size:11px}.rules p{font-size:12px}.quick,.rules{padding:22px}.quick-action{flex-direction:row;justify-content:center;gap:10px;padding:16px}.sidebar-foot{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<svg style="display:none" aria-hidden="true"><defs>
+<symbol id="i-leaf" viewBox="0 0 24 24"><path d="M5 19C2 8 9 3 20 4c1 10-4 16-12 13M5 20 17 7M9 15v-5M12 12h5"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-wallet" viewBox="0 0 24 24"><path d="M4 6h15a2 2 0 0 1 2 2v11H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h13v2M21 10h-6v5h6M17 12.5h.1"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 4v2"/></symbol>
+<symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 15v5h16v-5"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 9a8 8 0 0 0-14-4L3 8m0-5v5h5M4 15a8 8 0 0 0 14 4l3-3m0 5v-5h-5"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6L12 3Z"/><path d="m8 12 3 3 5-6"/></symbol>
+<symbol id="i-left" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+</defs></svg>
+<div class="shell">
+<aside class="sidebar">
+ <div class="brand"><span class="brand-mark"><svg><use href="#i-leaf"/></svg></span><div>青屿<small>QINGYU BANK</small></div></div>
+ <div class="nav-label">WORKSPACE / 工作台</div>
+ <button class="nav" id="nav-home" aria-current="page"><svg><use href="#i-grid"/></svg>账户总览</button>
+ <div class="sidebar-note"><b><span class="dot"></span>每一笔，都有迹可循</b>清晰管理每一个账户，<br>让资金流动一目了然。</div>
+ <div class="sidebar-foot">COURSEWORK · 2027</div>
+</aside>
+<main class="main">
+ <header class="topbar"><span>工作台 <svg style="width:12px;height:12px"><use href="#i-right"/></svg> <b style="font-weight:500;color:#4b6d59">账户总览</b></span><span class="badge-local"><span class="dot"></span>本地演示环境</span></header>
+ <section class="page-head"><div><div class="eyebrow">A CLEARER VIEW OF YOUR ACCOUNTS</div><h1>让账户管理，井井有条。</h1><p>余额、存取与账户信息，在这里清晰掌握。</p></div><button class="btn primary" id="create-top"><svg><use href="#i-plus"/></svg>新建账户</button></section>
+ <div class="error-banner" id="connection-error" role="alert"></div>
+ <section class="stats" aria-label="账户统计">
+  <article class="stat featured"><div class="stat-label"><svg><use href="#i-wallet"/></svg>账户净余额</div><div class="stat-value"><span class="currency">¥</span><span id="stat-net">—</span></div><div class="stat-foot">全部账户余额合计 · 已扣除透支欠款</div></article>
+  <article class="stat"><span class="stat-icon"><svg><use href="#i-users"/></svg></span><div class="stat-label">管理中的账户</div><div class="stat-value" id="stat-count">—</div><div class="stat-foot">储蓄 <b id="stat-savings">—</b> <span style="margin:0 6px;color:#c2cbbb">/</span> 信用 <b id="stat-credit">—</b></div></article>
+  <article class="stat"><span class="stat-icon" style="background:#f7f1e8"><svg style="color:#b79b69"><use href="#i-card"/></svg></span><div class="stat-label">当前透支欠款</div><div class="stat-value" style="color:#967548"><span style="font-size:18px;font-weight:400">¥ </span><span id="stat-debt">—</span></div><div class="stat-foot">仅统计信用账户的负余额</div></article>
+ </section>
+ <div class="workspace">
+  <section class="panel" aria-labelledby="list-title">
+   <div class="panel-head"><h2 id="list-title">我的账户 <span class="count" id="list-count">0</span></h2><button class="icon-btn" id="refresh" title="刷新账户" aria-label="刷新账户"><svg><use href="#i-refresh"/></svg></button></div>
+   <div class="toolbar"><label class="search"><span class="visually-hidden">搜索账号</span><svg><use href="#i-search"/></svg><input id="search" inputmode="numeric" maxlength="12" placeholder="搜索账号，快速找到所需账户" autocomplete="off"></label><label><span class="visually-hidden">筛选账户类型</span><select id="filter"><option value="all">全部类型</option><option value="savings">储蓄账户</option><option value="credit">信用账户</option></select></label></div>
+   <div class="table-wrap"><table><thead><tr><th scope="col">账户号码</th><th scope="col">账户类型</th><th scope="col">余额 / 元</th><th scope="col">操作</th></tr></thead><tbody id="rows"></tbody></table></div>
+   <div class="empty" id="empty" hidden><svg><use href="#i-wallet"/></svg><h3 id="empty-title">从第一个账户开始</h3><p id="empty-copy">创建一个储蓄或信用账户，开启清晰的资金管理。</p><button class="btn" id="create-empty"><svg><use href="#i-plus"/></svg>创建账户</button></div>
+   <div class="pagination"><span id="range-text">正在载入账户…</span><div class="pager"><button id="prev" aria-label="上一页" disabled><svg><use href="#i-left"/></svg></button><span id="page-text">1 / 1</span><button id="next" aria-label="下一页" disabled><svg><use href="#i-right"/></svg></button></div></div>
+  </section>
+  <aside class="side-stack">
+   <section class="panel quick"><h2 class="side-title">日常操作</h2><div class="quick-actions"><button class="quick-action" id="quick-deposit"><svg><use href="#i-down"/></svg>存入资金</button><button class="quick-action" id="quick-withdraw"><svg><use href="#i-up"/></svg>取出资金</button></div><p>选择对应账户，即可完成操作。<br>每次变更都会保存到本地。</p></section>
+   <section class="panel rules"><div class="rules-header"><h2 class="side-title">信用账户 · 额度说明</h2><svg><use href="#i-shield"/></svg></div><p>依据取款前的正余额计算透支额度。</p><div class="rate"><span>余额 ≤ 1 万元</span><b>5%</b></div><div class="rate"><span>1 万元 &lt; 余额 ≤ 10 万元</span><b>7.5%</b></div><div class="rate"><span>10 万元 &lt; 余额 ≤ 20 万元</span><b>10%</b></div><div class="rate"><span>余额 &gt; 20 万元</span><b>15%</b></div><div class="info-link">额度取整到分。负余额时额度为零，须先存款恢复可用资金。</div></section>
+  </aside>
+ </div>
+ <footer class="bottom-note"><span class="save-state" id="save-state"><svg><use href="#i-check"/></svg>等待连接本地服务</span><span>青屿账户管理 · 课程设计演示</span></footer>
+</main>
+</div>
+<dialog id="action-dialog" aria-labelledby="dialog-title">
+ <div class="dialog-head"><h2 id="dialog-title">新建账户</h2><button class="icon-btn" id="close-dialog" aria-label="关闭弹窗"><svg><use href="#i-close"/></svg></button></div>
+ <form class="dialog-body" id="action-form">
+  <p class="dialog-sub" id="dialog-sub">给每一份资金，一个清晰的归属。</p>
+  <label class="field"><span>账户号码</span><input id="account-input" name="number" inputmode="numeric" pattern="[1-9][0-9]{5,11}" minlength="6" maxlength="12" placeholder="输入 6–12 位数字账号" required autocomplete="off"><small id="number-hint">账号不能以 0 开头，且不可重复。</small></label>
+  <label class="field" id="type-field"><span>账户类型</span><select id="type-input" name="type"><option value="savings">储蓄账户 · 按余额取款</option><option value="credit">信用账户 · 支持额度内透支</option></select></label>
+  <div class="available" id="available-info" hidden></div>
+  <label class="field" id="amount-field" hidden><span id="amount-label">操作金额 / 元</span><input id="amount-input" name="amount" type="text" inputmode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" maxlength="20" placeholder="0.00" autocomplete="off"><small>金额须大于零，最多两位小数。</small></label>
+  <div class="delete-warning" id="delete-warning" hidden>此操作会永久删除该账户。请先结清余额或欠款，确认后再继续。</div>
+  <div class="form-error" id="form-error" role="alert"></div>
+  <div class="dialog-actions"><button class="btn" type="button" id="cancel-dialog">取消</button><button class="btn primary" type="submit" id="submit-action">创建账户</button></div>
+ </form>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const format = value => { const [whole, fraction = '00'] = String(value).split('.'); return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + fraction; };
+const labels = {create:'新建账户', deposit:'存入资金', withdraw:'取出资金', delete:'删除账户'};
+const submits = {create:'创建账户', deposit:'确认存款', withdraw:'确认取款', delete:'确认删除'};
+let state = {page:1,pages:1,accounts:[],total:0}, mode = 'create', busy = false, requestId = 0, toastTimer, searchTimer;
+const dialog = $('action-dialog');
+async function api(path, body) {
+ let response;
+ try { response = await fetch(path, body ? {method:'POST',headers:{'Content-Type':'application/json','X-Bank-Client':'local-ui'},body:JSON.stringify(body)} : {}); }
+ catch (_) { throw new Error('无法连接本地服务，请确认启动窗口仍在运行。'); }
+ const result = await response.json();
+ if (!response.ok) throw new Error(result.error || '操作失败，请重试。');
+ return result;
+}
+function toast(message) { clearTimeout(toastTimer); $('toast').textContent = message; $('toast').classList.add('show'); toastTimer = setTimeout(() => $('toast').classList.remove('show'),3500); }
+function cell(text, className) { const td = document.createElement('td'); td.textContent = text; if (className) td.className = className; return td; }
+function actionButton(label, action, account) { const button = document.createElement('button'); button.className = 'text-btn' + (action === 'delete' ? ' delete' : ''); button.textContent = label; button.setAttribute('aria-label',label+'账户 '+account.number); button.onclick = () => openAction(action,account); return button; }
+function render() {
+ $('stat-net').textContent = format(state.net); $('stat-count').textContent = state.total.toLocaleString('zh-CN'); $('stat-savings').textContent = state.savings; $('stat-credit').textContent = state.credit; $('stat-debt').textContent = format(state.debt); $('list-count').textContent = state.matched;
+ $('rows').replaceChildren();
+ for (const account of state.accounts) {
+  const row = document.createElement('tr'); const number = cell(account.number,'number');
+  const icon = document.createElement('span'); icon.className = 'account-icon'; icon.innerHTML = '<svg aria-hidden="true"><use href="#i-card"/></svg>'; number.prepend(icon); row.append(number);
+  const kind = document.createElement('td'); const tag = document.createElement('span'); tag.className = 'tag' + (account.type === 'credit' ? ' credit' : ''); tag.textContent = account.type === 'credit' ? '信用账户' : '储蓄账户'; kind.append(tag); row.append(kind);
+  const balance = cell(format(account.balance),'balance' + (account.balance.startsWith('-') ? ' negative' : '')); balance.title = '可取金额 ¥' + format(account.available) + ' · 透支额度 ¥' + format(account.allowance); row.append(balance);
+  const actions = document.createElement('td'); const group = document.createElement('div'); group.className = 'row-actions'; for (const [label,action] of [['存款','deposit'],['取款','withdraw'],['删除','delete']]) group.append(actionButton(label,action,account)); actions.append(group); row.append(actions); $('rows').append(row);
+ }
+ $('empty').hidden = state.accounts.length > 0;
+ $('empty-title').textContent = state.total ? '没有找到匹配的账户' : '从第一个账户开始';
+ $('empty-copy').textContent = state.total ? '试试其他账号，或切换账户类型筛选。' : '创建一个储蓄或信用账户，开启清晰的资金管理。';
+ $('create-empty').hidden = state.total > 0;
+ const first = state.matched ? (state.page-1)*10+1 : 0;
+ $('range-text').textContent = '显示 ' + first + '–' + Math.min(state.page*10,state.matched) + '，共 ' + state.matched + ' 个账户';
+ $('page-text').textContent = state.page + ' / ' + state.pages; $('prev').disabled = state.page <= 1; $('next').disabled = state.page >= state.pages;
+ $('save-state').innerHTML = '<svg><use href="#i-check"/></svg>'; $('save-state').append(document.createTextNode('本地数据已同步 · '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})));
+}
+async function load(page = state.page) {
+ const id = ++requestId; $('refresh').disabled = true;
+ try {
+  const query = new URLSearchParams({page:String(page), q:$('search').value.trim(), type:$('filter').value});
+  const result = await api('/api/accounts?'+query);
+  if (id !== requestId) return false;
+  state = result; render(); $('connection-error').style.display = 'none'; return true;
+ } catch (error) {
+  if (id !== requestId) return false;
+  $('connection-error').textContent = error.message; $('connection-error').style.display = 'block'; $('save-state').textContent = '数据同步失败，请刷新重试'; return false;
+ } finally { if (id === requestId) $('refresh').disabled = false; }
+}
+function openAction(action, account) {
+ mode = action; $('action-form').reset(); $('form-error').textContent = ''; $('dialog-title').textContent = labels[action]; $('submit-action').textContent = submits[action]; $('submit-action').className = 'btn '+(action === 'delete' ? 'danger' : 'primary');
+ $('dialog-sub').textContent = ({create:'给每一份资金，一个清晰的归属。',deposit:'存入资金，余额将在保存后立即更新。',withdraw:'取款规则将按所选账户类型自动校验。',delete:'请确认账号。删除后的账户无法恢复。'})[action];
+ $('type-field').hidden = action !== 'create'; $('amount-field').hidden = !['deposit','withdraw'].includes(action); $('amount-input').required = ['deposit','withdraw'].includes(action); $('delete-warning').hidden = action !== 'delete';
+ $('account-input').value = account ? account.number : ''; $('account-input').readOnly = Boolean(account); $('number-hint').textContent = account ? (account.type === 'credit' ? '信用账户' : '储蓄账户') + ' · 当前余额 ¥'+format(account.balance) : action === 'create' ? '账号不能以 0 开头，且不可重复。' : '请输入要操作的已有账户号码。';
+ $('available-info').hidden = !account || action !== 'withdraw'; if (account) $('available-info').textContent = '当前可取 ¥'+format(account.available)+'（含透支额度 ¥'+format(account.allowance)+'）';
+ dialog.showModal(); if (account && ['deposit','withdraw'].includes(action)) $('amount-input').focus(); else $('account-input').focus();
+}
+function closeDialog() { if (!busy) dialog.close(); }
+$('action-form').addEventListener('submit',async event => {
+ event.preventDefault(); if (busy) return;
+ const data = {number:$('account-input').value.trim()}; if (mode === 'create') data.type = $('type-input').value; if (['deposit','withdraw'].includes(mode)) data.amount = $('amount-input').value.trim();
+ busy = true; $('submit-action').disabled = true; $('submit-action').textContent = '正在保存…'; $('form-error').textContent = '';
+ let committed = false;
+ try { await api('/api/'+mode,data); committed = true; dialog.close(); toast(labels[mode]+'成功，数据已保存'); await load(mode === 'create' ? 1 : state.page); }
+ catch(error) { if (!committed) $('form-error').textContent = error.message; }
+ finally { busy = false; $('submit-action').disabled = false; $('submit-action').textContent = submits[mode]; }
+});
+$('create-top').onclick = $('create-empty').onclick = () => openAction('create');
+$('quick-deposit').onclick = () => openAction('deposit'); $('quick-withdraw').onclick = () => openAction('withdraw');
+$('close-dialog').onclick = $('cancel-dialog').onclick = closeDialog;
+dialog.addEventListener('cancel',event => { if (busy) event.preventDefault(); });
+$('refresh').onclick = () => load(); $('prev').onclick = () => load(state.page-1); $('next').onclick = () => load(state.page+1);
+$('filter').onchange = () => load(1); $('search').addEventListener('input',() => {clearTimeout(searchTimer); searchTimer = setTimeout(() => load(1),220);});
+$('nav-home').onclick = () => {$('search').value = ''; $('filter').value = 'all'; load(1);};
+load(1);
+</script>
+</body>
+</html>
