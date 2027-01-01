@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import shlex
 import subprocess
 import sys
 import threading
@@ -18,25 +19,50 @@ BUILD = ROOT / '.build'
 EXE = BUILD / ('bank.exe' if os.name == 'nt' else 'bank')
 
 
-def build():
+class CoreError(Exception):
+    def __init__(self, message, code='internal', status=503):
+        super().__init__(message)
+        self.code = code
+        self.status = status
+
+
+def build(testing=False):
     BUILD.mkdir(exist_ok=True)
-    source = ROOT / 'main.cpp'
-    if EXE.exists() and EXE.stat().st_mtime >= source.stat().st_mtime:
-        return
-    compiler = shutil.which('g++') or shutil.which('clang++')
+    target = BUILD / (('bank-tests.exe' if os.name == 'nt' else 'bank-tests') if testing else EXE.name)
+    sources = [ROOT / 'main.cpp', *sorted((ROOT / 'src').glob('*.cpp'))]
+    headers = sorted((ROOT / 'src').glob('*.hpp'))
+    compiler = shutil.which(os.environ.get('CXX', 'g++')) or shutil.which('clang++')
     if not compiler:
-        raise RuntimeError('未找到 C++ 编译器，请先安装支持 C++17 的 g++ 或 clang++。')
-    print('正在编译 C++ 账户引擎……', flush=True)
-    subprocess.run([compiler, '-std=c++17', '-O2', '-Wall', '-Wextra', '-Wpedantic',
-                    str(source), '-o', str(EXE)], check=True)
+        raise RuntimeError('未找到 C++17 编译器，请先安装 g++ 或 clang++。')
+    command = [compiler, '-std=c++17', '-O2', '-Wall', '-Wextra', '-Wpedantic',
+               *(['-DBANK_TESTING'] if testing else []), *shlex.split(os.environ.get('SQLITE3_CFLAGS', '')), *map(str, sources),
+               *shlex.split(os.environ.get('SQLITE3_LDFLAGS', '-lsqlite3')), '-o', str(target)]
+    manifest = BUILD / ('build-tests.json' if testing else 'build.json')
+    if (target.exists() and manifest.exists() and
+            json.loads(manifest.read_text()) == command and
+            target.stat().st_mtime >= max(path.stat().st_mtime for path in sources + headers)):
+        return target
+    print('正在编译 C++ / SQLite 账户引擎……', flush=True)
+    subprocess.run(command, check=True)
+    manifest.write_text(json.dumps(command))
+    return target
 
 
 def core(data, command, *args):
-    result = subprocess.run([str(EXE), '--api', str(data), command, *map(str, args)],
-                            capture_output=True, text=True, encoding='utf-8', timeout=30)
+    try:
+        result = subprocess.run([str(EXE), '--api', str(data), command, *map(str, args)],
+                                capture_output=True, text=True, encoding='utf-8', timeout=30)
+    except subprocess.TimeoutExpired:
+        raise CoreError('执行超时，交易结果待确认；请使用相同请求编号重试。', 'uncertain') from None
+    try:
+        payload = json.loads(result.stdout)
+    except (ValueError, UnicodeError):
+        raise CoreError('账户引擎异常退出，交易结果待确认；请使用相同请求编号重试。', 'uncertain') from None
     if result.returncode:
-        raise ValueError(result.stderr.strip() or '账户引擎执行失败。')
-    return json.loads(result.stdout)
+        code = payload.get('code', 'internal')
+        status = 409 if code == 'conflict' else 503 if code in {'storage','busy','internal'} else 400
+        raise CoreError(payload.get('error', '操作失败。'), code, status)
+    return payload
 
 
 def lock_data(data):
@@ -95,19 +121,27 @@ def make_handler(data):
             if route.path == '/':
                 self.reply(200, WEB.read_bytes(), 'text/html; charset=utf-8')
                 return
-            if route.path != '/api/accounts':
-                self.reply(404, {'error': '页面不存在。'})
-                return
             query = parse_qs(route.query)
             try:
                 page = query.get('page', ['1'])[0]
-                search = query.get('q', [''])[0]
-                kind = query.get('type', ['all'])[0]
-                if len(search) > 12 or (search and (not search.isascii() or not search.isdigit())):
-                    raise ValueError('搜索内容须为最多 12 位数字。')
-                self.reply(200, core(data, 'list', page, search, kind))
-            except (ValueError, subprocess.TimeoutExpired) as error:
-                self.reply(400, {'error': str(error)})
+                if route.path == '/api/accounts':
+                    search = query.get('q', [''])[0]
+                    kind = query.get('type', ['all'])[0]
+                    if len(search) > 12 or (search and (not search.isascii() or not search.isdigit())):
+                        raise ValueError('搜索内容须为最多 12 位数字。')
+                    payload = core(data, 'list', page, search, kind)
+                elif route.path == '/api/history':
+                    payload = core(data, 'history', page, query.get('number', [''])[0])
+                elif route.path == '/api/receipt':
+                    payload = core(data, 'receipt', query.get('request_id', [''])[0])
+                else:
+                    self.reply(404, {'error': '页面不存在。'})
+                    return
+                self.reply(200, payload)
+            except CoreError as error:
+                self.reply(error.status, {'error': str(error), 'code': error.code})
+            except ValueError as error:
+                self.reply(400, {'error': str(error), 'code': 'validation'})
 
         def do_POST(self):
             if not self.allowed():
@@ -123,46 +157,75 @@ def make_handler(data):
                 if not isinstance(body, dict):
                     raise ValueError('请求格式无效。')
                 command = urlsplit(self.path).path.removeprefix('/api/')
-                if command not in {'create', 'deposit', 'withdraw', 'delete'}:
+                if command not in {'create', 'deposit', 'withdraw', 'transfer', 'delete'}:
                     self.reply(404, {'error': '操作不存在。'})
                     return
                 number = body.get('number')
                 if not isinstance(number, str) or len(number) > 12:
                     raise ValueError('账号格式无效。')
+                request_id = body.get('request_id')
+                if not isinstance(request_id, str) or not 8 <= len(request_id) <= 80:
+                    raise ValueError('缺少有效的请求编号，请刷新页面。')
                 args = [number]
                 if command == 'create':
                     kind = body.get('type')
                     if kind not in ('savings', 'credit'):
                         raise ValueError('账户类型无效。')
                     args.append(kind)
-                elif command in ('deposit', 'withdraw'):
+                elif command in ('deposit', 'withdraw', 'transfer'):
                     value = body.get('amount')
                     if not isinstance(value, str) or len(value) > 20:
                         raise ValueError('金额格式无效。')
+                    if command == 'transfer':
+                        target = body.get('target')
+                        if not isinstance(target, str) or len(target) > 12:
+                            raise ValueError('收款账号格式无效。')
+                        args.append(target)
                     args.append(value)
+                args.append(request_id)
                 self.reply(200, core(data, command, *args))
-            except (ValueError, UnicodeError, subprocess.TimeoutExpired) as error:
-                self.reply(400, {'error': str(error)})
+            except CoreError as error:
+                self.reply(error.status, {'error': str(error), 'code': error.code})
+            except (ValueError, UnicodeError) as error:
+                self.reply(400, {'error': str(error), 'code': 'validation'})
     return Handler
 
 
 def main():
     parser = argparse.ArgumentParser(description='本地银行账户管理界面')
     parser.add_argument('--port', type=int, default=8080)
-    parser.add_argument('--data', type=Path, default=ROOT / 'data' / 'accounts.db')
+    parser.add_argument('--data', type=Path, default=ROOT / 'data' / 'bank.sqlite3')
+    parser.add_argument('--legacy-data', type=Path, help='向空数据库导入 BANK_V2 文本文件')
     parser.add_argument('--open', action='store_true', help='启动后打开浏览器')
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error('端口须在 1–65535 之间。')
+    lock = None
+    server = None
     try:
         build()
         data = args.data.resolve()
         data.parent.mkdir(parents=True, exist_ok=True)
-        # 单进程服务器串行处理读写，防止本实例内的并发交易覆盖。
-        server = HTTPServer(('127.0.0.1', args.port), make_handler(data))
         lock = lock_data(data)
-    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+        initial = core(data, 'init')
+        legacy = args.legacy_data
+        if legacy is None and data == (ROOT / 'data' / 'bank.sqlite3').resolve():
+            candidate = ROOT / 'data' / 'accounts.db'
+            if candidate.exists():
+                legacy = candidate
+        if legacy and not initial['has_activity']:
+            migrated = core(data, 'import', legacy.resolve(), 'migration-v2-default')
+            print(f"已导入 {migrated['transaction']['imported']} 个旧版账户；原文件保留。", flush=True)
+        elif args.legacy_data:
+            raise RuntimeError('目标数据库已有数据，不能重复导入。')
+        # 第一阶段仍串行处理 HTTP；数据库事务可保护独立进程的写入。
+        server = HTTPServer(('127.0.0.1', args.port), make_handler(data))
+    except (OSError, RuntimeError, CoreError, subprocess.CalledProcessError) as error:
         print(f'启动失败：{error}', file=sys.stderr)
+        if server:
+            server.server_close()
+        if lock:
+            lock.close()
         return 1
     address = f'http://127.0.0.1:{args.port}'
     print(f'\n银行账户管理系统已启动：{address}\n数据文件：{data}\n按 Ctrl+C 关闭服务。', flush=True)

@@ -1,0 +1,106 @@
+#include "database.hpp"
+
+namespace bank {
+void Database::fail(int code) const {
+    const auto base = code & 255;
+    if (base == SQLITE_BUSY || base == SQLITE_LOCKED) throw Error("数据库正忙，请使用相同请求编号重试。", "busy");
+    if (base == SQLITE_READONLY || base == SQLITE_FULL || base == SQLITE_IOERR)
+        throw Error("数据库写入失败，请检查磁盘空间和权限；使用相同请求编号确认交易结果。", "storage");
+    throw Error(std::string("数据库操作失败：") + sqlite3_errmsg(db_), "storage");
+}
+void Database::exec(const std::string& sql) {
+    const auto result = sqlite3_exec(db_, sql.c_str(), nullptr, nullptr, nullptr);
+    if (result != SQLITE_OK) fail(result);
+}
+Database::Database(const std::string& path) {
+    const auto result = sqlite3_open_v2(path.c_str(), &db_, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nullptr);
+    if (result != SQLITE_OK) {
+        if (db_) sqlite3_close(db_);
+        db_ = nullptr;
+        throw Error("无法打开 SQLite 数据库，请检查目录和访问权限。", "storage");
+    }
+    try {
+        sqlite3_busy_timeout(db_, 5000);
+        exec("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;");
+        Money version;
+        { Statement query(*this, "PRAGMA user_version"); query.step(); version = query.value(0); }
+        Money app;
+        { Statement query(*this, "PRAGMA application_id"); query.step(); app = query.value(0); }
+        if (version != 0 && (version != 1 || app != 1111576139))
+            throw Error("数据库版本不受支持，请先备份并检查文件。", "storage");
+        if (version == 0) {
+            Transaction transaction(*this);
+            // 获得写锁后重新检查，允许多个进程同时首次启动。
+            { Statement query(*this, "PRAGMA user_version"); query.step(); version = query.value(0); }
+            if (version == 0) {
+                Statement tables(*this, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
+                tables.step();
+                if (tables.value(0) != 0) throw Error("该文件不是本系统数据库，原有数据未修改。", "storage");
+                exec(R"SQL(
+CREATE TABLE accounts(
+ number TEXT PRIMARY KEY CHECK(length(number) BETWEEN 6 AND 12 AND number NOT GLOB '*[^0-9]*' AND substr(number,1,1) BETWEEN '1' AND '9'),
+ type TEXT NOT NULL CHECK(type IN ('savings','credit')),
+ balance_cents INTEGER NOT NULL CHECK(typeof(balance_cents)='integer' AND balance_cents BETWEEN -9000000000000 AND 9000000000000),
+ closed INTEGER NOT NULL DEFAULT 0 CHECK(closed IN (0,1)),
+ created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+ CHECK(type='credit' OR balance_cents>=0), CHECK(closed=0 OR balance_cents=0)
+);
+CREATE TABLE requests(
+ request_id TEXT PRIMARY KEY,
+ payload TEXT NOT NULL,
+ result_json TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE ledger(
+ id INTEGER PRIMARY KEY,
+ request_id TEXT NOT NULL REFERENCES requests(request_id),
+ account_number TEXT NOT NULL REFERENCES accounts(number),
+ kind TEXT NOT NULL CHECK(kind IN ('create','deposit','withdraw','transfer','delete','import')),
+ counterparty TEXT REFERENCES accounts(number),
+ delta_cents INTEGER NOT NULL CHECK(typeof(delta_cents)='integer'),
+ balance_after INTEGER NOT NULL CHECK(typeof(balance_after)='integer' AND balance_after BETWEEN -9000000000000 AND 9000000000000),
+ created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+ UNIQUE(request_id,account_number)
+);
+CREATE INDEX ledger_account_id ON ledger(account_number,id DESC);
+CREATE TRIGGER ledger_no_update BEFORE UPDATE ON ledger BEGIN SELECT RAISE(ABORT,'ledger is append-only'); END;
+CREATE TRIGGER ledger_no_delete BEFORE DELETE ON ledger BEGIN SELECT RAISE(ABORT,'ledger is append-only'); END;
+CREATE TRIGGER request_no_update BEFORE UPDATE ON requests BEGIN SELECT RAISE(ABORT,'receipts are immutable'); END;
+CREATE TRIGGER request_no_delete BEFORE DELETE ON requests BEGIN SELECT RAISE(ABORT,'receipts are immutable'); END;
+PRAGMA application_id=1111576139;
+PRAGMA user_version=1;
+)SQL");
+            }
+            transaction.commit();
+        }
+    } catch (...) { sqlite3_close(db_); db_ = nullptr; throw; }
+}
+Database::~Database() { if (db_) sqlite3_close(db_); }
+Statement::Statement(Database& db, const std::string& sql) : db_(db) {
+    const auto result = sqlite3_prepare_v2(db.handle(), sql.c_str(), -1, &statement_, nullptr);
+    if (result != SQLITE_OK) { if (statement_) sqlite3_finalize(statement_); db_.fail(result); }
+}
+Statement::~Statement() { sqlite3_finalize(statement_); }
+void Statement::bind(int index, const std::string& value) {
+    const auto result = sqlite3_bind_text(statement_, index, value.c_str(), static_cast<int>(value.size()), SQLITE_TRANSIENT);
+    if (result != SQLITE_OK) db_.fail(result);
+}
+void Statement::bind(int index, Money value) {
+    const auto result = sqlite3_bind_int64(statement_, index, value);
+    if (result != SQLITE_OK) db_.fail(result);
+}
+bool Statement::step() {
+    const auto result = sqlite3_step(statement_);
+    if (result == SQLITE_ROW) return true;
+    if (result == SQLITE_DONE) return false;
+    db_.fail(result);
+}
+std::string Statement::text(int index) const {
+    const auto* text = sqlite3_column_text(statement_, index);
+    return text ? reinterpret_cast<const char*>(text) : "";
+}
+Money Statement::value(int index) const { return sqlite3_column_int64(statement_, index); }
+Transaction::Transaction(Database& db, bool write) : db_(db) { db_.exec(write ? "BEGIN IMMEDIATE" : "BEGIN"); }
+Transaction::~Transaction() { if (active_) sqlite3_exec(db_.handle(), "ROLLBACK", nullptr, nullptr, nullptr); }
+void Transaction::commit() { db_.exec("COMMIT"); active_ = false; }
+}
