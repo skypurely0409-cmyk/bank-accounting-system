@@ -15,6 +15,8 @@
 @media(max-width:480px){.side-stack{grid-template-columns:1fr}.quick-actions{grid-template-columns:1fr 1fr}.quick p{font-size:11px}.rate{font-size:12px;padding:10px 0}.info-link{font-size:11px}.rules p{font-size:12px}.quick,.rules{padding:22px}.quick-action{flex-direction:row;justify-content:center;gap:10px;padding:16px}.sidebar-foot{display:none}}
 .pending-panel{padding:20px 24px;margin-bottom:22px;border-color:#ddbf8d;background:#fffaf0}.pending-panel h2{font-size:15px;margin:0 0 9px}.pending-panel p{font-size:12px;color:#957b50;line-height:1.7}.pending-item{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:12px 0;border-top:1px solid #eee1ca}.pending-item span{font-size:11px;overflow-wrap:anywhere}.history-panel,.receipt-panel{margin-top:24px}.history-panel .btn{font-size:11px;padding:8px 12px}.history-empty{text-align:center;padding:30px;color:#879780;font-size:12px}.history-wrap table{min-width:780px}.history-wrap td{font-size:11px}.history-wrap .text-btn{font-size:11px}.history-wrap .time{font-size:10px;color:#84907e;line-height:1.7}.receipt-panel{padding-bottom:22px}.receipt-panel>p{padding:0 24px;font-size:12px;color:#5c7c59;margin:0 0 18px}.receipt-panel dl{display:grid;grid-template-columns:100px minmax(0,1fr) 100px minmax(0,1fr);gap:12px;margin:0;padding:0 24px;font-size:12px;line-height:1.7}.receipt-panel dt{color:#8b9783}.receipt-panel dd{margin:0;overflow-wrap:anywhere}.receipt-panel .receipt-id{font-family:ui-monospace,monospace;font-size:11px}.row-actions{gap:10px}
 @media(max-width:760px){.history-wrap{overflow:auto}.history-wrap table{display:table;white-space:nowrap}.history-wrap thead{display:table-header-group}.history-wrap tbody{display:table-row-group}.history-wrap tr{display:table-row;padding:0}.history-wrap td{display:table-cell;padding:16px 17px!important;border-bottom:1px solid #edf0eb}.history-wrap td:nth-child(2){text-align:left}.receipt-panel dl{grid-template-columns:90px minmax(0,1fr)}.pending-item{align-items:flex-start}.history-panel .search input{font-size:11px}}
+.auth-screen{min-height:100vh;display:grid;place-items:center;padding:40px 20px;background:radial-gradient(ellipse at 15% 15%,#dae9d9,transparent 50%),var(--paper)}.auth-card{width:min(440px,100%);background:#fff;border:1px solid var(--line);border-radius:20px;padding:38px;box-shadow:0 24px 80px #143b3010}.auth-logo{display:grid;place-items:center;width:52px;height:52px;border-radius:15px;background:var(--green);color:#dae8c9;margin-bottom:24px}.auth-logo svg{width:28px;height:28px}.auth-card h1{font-size:23px;margin:13px 0}.auth-card>p{font-size:12px;line-height:1.9;color:var(--muted);margin:0 0 25px}.auth-submit{width:100%;margin-top:15px}.auth-switch{display:block;margin:20px auto 0;font-size:12px}.auth-foot{border-top:1px solid var(--line);margin-top:25px;padding-top:18px;font-size:10px;color:#8b9a84;text-align:center}.session-bar{display:flex;gap:13px;align-items:center}.session-bar .text-btn{font-size:11px}.admin-nav{margin-top:10px;background:transparent}.owner-caption{display:block;margin-top:7px;color:#92a08a;font-size:10px;font-weight:400;letter-spacing:0}.users-panel{margin-top:24px;padding-bottom:20px}.users-copy{padding:0 24px;margin:0 0 20px;color:#87957d;font-size:12px;line-height:1.8}.create-user-form{display:grid;grid-template-columns:1fr 1.3fr 110px auto;align-items:end;gap:14px;padding:0 24px 20px}.create-user-form .field{margin:0}.create-user-form input,.create-user-form select{font-size:12px}.create-user-form .btn{height:41px}.users-panel>.form-error{margin:0 24px 18px}.users-wrap table{min-width:540px}
+@media(max-width:760px){.session-bar{gap:8px;flex-wrap:wrap;justify-content:flex-end}.session-bar .badge-local{padding:4px 7px;font-size:9px}.topbar>span:first-child{display:none}.topbar{justify-content:flex-end}.sidebar .admin-nav{display:none}.create-user-form{grid-template-columns:1fr}.users-wrap{overflow:auto}.users-wrap table{display:table;white-space:nowrap}.users-wrap thead{display:table-header-group}.users-wrap tbody{display:table-row-group}.users-wrap tr{display:table-row}.users-wrap td{display:table-cell;padding:16px 17px!important}.users-wrap td:nth-child(2){text-align:left}.auth-card{padding:28px}.auth-card h1{font-size:21px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -36,16 +38,22 @@
 <symbol id="i-right" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
 <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
 </defs></svg>
-<div class="shell">
+<section class="auth-screen" id="auth-screen" aria-labelledby="auth-title">
+ <div class="auth-card"><div class="auth-logo"><svg><use href="#i-wallet"/></svg></div><div class="eyebrow">BANK ACCOUNT MANAGER</div><h1 id="auth-title">登录银行账户管理系统</h1><p id="auth-description">正在连接本地服务…</p>
+ <form id="login-form"><label class="field"><span>用户名</span><input id="login-username" name="username" autocomplete="username" pattern="[A-Za-z0-9_]{3,32}" minlength="3" maxlength="32" placeholder="3–32 位字母、数字或下划线" required></label><label class="field"><span>密码</span><input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="128" placeholder="输入密码" required></label><label class="field" id="repeat-password-field" hidden><span>确认密码</span><input id="repeat-password" type="password" autocomplete="new-password" maxlength="128" placeholder="再次输入密码"></label><div class="form-error" id="login-error" role="alert"></div><button class="btn primary auth-submit" id="login-submit" type="submit" disabled>登录</button></form>
+ <button class="text-btn auth-switch" id="auth-switch" type="button" hidden>还没有账号？注册普通用户</button><div class="auth-foot">仅限本机课程演示 · 登录后按账户归属授权</div></div>
+</section>
+<div class="shell" id="app-shell" hidden>
 <aside class="sidebar">
  <div class="brand"><span class="brand-mark"><svg><use href="#i-wallet"/></svg></span><div class="brand-name">银行账户管理系统<small>BANK ACCOUNT MANAGER</small></div></div>
  <div class="nav-label">WORKSPACE / 工作台</div>
  <button class="nav" id="nav-home" aria-current="page"><svg><use href="#i-grid"/></svg>账户总览</button>
+ <button class="nav admin-nav" id="nav-users" hidden><svg><use href="#i-users"/></svg>用户管理</button>
  <div class="sidebar-note"><b><span class="dot"></span>每一笔，都有迹可循</b>清晰管理每一个账户，<br>让资金流动一目了然。</div>
  <div class="sidebar-foot">COURSEWORK · 2027</div>
 </aside>
 <main class="main">
- <header class="topbar"><span>工作台 <svg style="width:12px;height:12px"><use href="#i-right"/></svg> <b style="font-weight:500;color:#4b6d59">账户总览</b></span><span class="badge-local"><span class="dot"></span>本地演示环境</span></header>
+ <header class="topbar"><span>工作台 <svg style="width:12px;height:12px"><use href="#i-right"/></svg> <b style="font-weight:500;color:#4b6d59">账户总览</b></span><div class="session-bar"><span id="session-user"></span><span class="badge-local" id="session-role"></span><button class="text-btn" id="change-password">修改密码</button><button class="text-btn" id="logout">退出登录</button></div></header>
  <section class="page-head"><div><div class="eyebrow">A CLEARER VIEW OF YOUR ACCOUNTS</div><h1>让账户管理，井井有条。</h1><p>余额、转账与交易流水，在这里清晰掌握。</p></div><button class="btn primary" id="create-top"><svg><use href="#i-plus"/></svg>新建账户</button></section>
  <div class="error-banner" id="connection-error" role="alert"></div>
  <section class="panel pending-panel" id="pending-panel" hidden aria-label="待确认交易"><h2>有交易结果待确认</h2><p>使用原请求编号重试，只会执行一次。请先确认这些交易，再发起新操作。</p><div id="pending-items"></div></section>
@@ -75,6 +83,7 @@
   <p class="history-empty" id="history-empty">暂无交易流水，创建账户后即可开始记录。</p>
   <div class="pagination"><span id="history-range">正在载入流水…</span><div class="pager"><button id="history-prev" aria-label="上一页流水" disabled><svg><use href="#i-left"/></svg></button><span id="history-page">1 / 1</span><button id="history-next" aria-label="下一页流水" disabled><svg><use href="#i-right"/></svg></button></div></div>
  </section>
+ <section class="panel users-panel" id="users-panel" hidden aria-labelledby="users-title"><div class="panel-head"><h2 id="users-title">用户管理</h2><button class="icon-btn" id="refresh-users" aria-label="刷新用户"><svg><use href="#i-refresh"/></svg></button></div><p class="users-copy">管理员可创建、停用用户，并通过账户列表中的“归属”分配银行账户。</p><form id="create-user-form" class="create-user-form"><label class="field"><span>新用户名</span><input id="new-username" pattern="[A-Za-z0-9_]{3,32}" maxlength="32" autocomplete="off" required placeholder="用户名"></label><label class="field"><span>初始密码</span><input id="new-user-password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required placeholder="至少 12 个字符"></label><label class="field"><span>角色</span><select id="new-user-role"><option value="user">普通用户</option><option value="admin">管理员</option></select></label><button class="btn primary" id="create-user-submit" type="submit">创建用户</button></form><div class="form-error" id="users-error" role="alert"></div><div class="table-wrap users-wrap"><table><thead><tr><th>用户名</th><th>角色</th><th>状态</th><th>活跃账户</th><th>操作</th></tr></thead><tbody id="users-rows"></tbody></table></div></section>
  <footer class="bottom-note"><span class="save-state" id="save-state"><svg><use href="#i-check"/></svg>等待连接本地服务</span><span>银行账户管理系统 · 课程设计演示</span></footer>
 </main>
 </div>
@@ -85,37 +94,43 @@
   <label class="field"><span>账户号码</span><input id="account-input" name="number" inputmode="numeric" pattern="[1-9][0-9]{5,11}" minlength="6" maxlength="12" placeholder="输入 6–12 位数字账号" required autocomplete="off"><small id="number-hint">账号不能以 0 开头，且不可重复。</small></label>
   <label class="field" id="target-field" hidden><span>转入账户号码</span><input id="target-input" name="target" inputmode="numeric" pattern="[1-9][0-9]{5,11}" maxlength="12" placeholder="输入已有的收款账号" autocomplete="off"><small>转账不能使用透支额度，转出和转入账号不能相同。</small></label>
  <label class="field" id="type-field"><span>账户类型</span><select id="type-input" name="type"><option value="savings">储蓄账户 · 按余额取款</option><option value="credit">信用账户 · 支持额度内透支</option></select></label>
-  <div class="available" id="available-info" hidden></div>
+  <label class="field" id="owner-field" hidden><span>归属用户</span><select id="owner-input"></select><small>账户归属会影响查询及操作权限。</small></label>
+ <div class="available" id="available-info" hidden></div>
   <label class="field" id="amount-field" hidden><span id="amount-label">操作金额 / 元</span><input id="amount-input" name="amount" type="text" inputmode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" maxlength="20" placeholder="0.00" autocomplete="off"><small>金额须大于零，最多两位小数。</small></label>
   <div class="delete-warning" id="delete-warning" hidden>注销前须结清余额或欠款。注销后账号不能重新使用，历史流水与交易回执会保留。</div>
   <div class="form-error" id="form-error" role="alert"></div>
   <div class="dialog-actions"><button class="btn" type="button" id="cancel-dialog">取消</button><button class="btn primary" type="submit" id="submit-action">创建账户</button></div>
  </form>
 </dialog>
+<dialog id="password-dialog" aria-labelledby="password-title"><div class="dialog-head"><h2 id="password-title">修改登录密码</h2><button class="icon-btn" id="close-password" aria-label="关闭"><svg><use href="#i-close"/></svg></button></div><form class="dialog-body" id="password-form"><p class="dialog-sub">修改后，所有已登录会话都会失效，请使用新密码重新登录。</p><label class="field"><span>原密码</span><input id="old-password" type="password" autocomplete="current-password" maxlength="128" required></label><label class="field"><span>新密码</span><input id="new-password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><label class="field"><span>确认新密码</span><input id="confirm-password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><div class="form-error" id="password-error" role="alert"></div><div class="dialog-actions"><button class="btn primary" type="submit" id="password-submit">确认修改</button></div></form></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
 const format = value => { const [whole, fraction = '00'] = String(value).split('.'); return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + fraction; };
-const labels = {create:'新建账户', deposit:'存入资金', withdraw:'取出资金', transfer:'账户转账', delete:'注销账户',import:'旧版数据导入'};
-const submits = {create:'创建账户', deposit:'确认存款', withdraw:'确认取款', transfer:'确认转账',delete:'确认注销'};
+const labels = {assign:'分配账户',create:'新建账户', deposit:'存入资金', withdraw:'取出资金', transfer:'账户转账', delete:'注销账户',import:'旧版数据导入'};
+const submits = {assign:'确认分配',create:'创建账户', deposit:'确认存款', withdraw:'确认取款', transfer:'确认转账',delete:'确认注销'};
 let state = {page:1,pages:1,accounts:[],total:0}, historyState = {page:1,pages:1,total:0,entries:[]};
 let mode = 'create', busy = false, requestId = 0, historyRequest = 0, toastTimer, searchTimer, pendingAttempt = null;
-const pendingPrefix = 'bank.pending.v1.';
+let pendingPrefix = '', currentUser = null, csrfToken = '', instanceId = '', authMode = 'login', usersState = [];
+let authBusy = false, usersRequest = 0;
 const dialog = $('action-dialog');
 async function api(path, body) {
+ const expectedUser=currentUser?currentUser.id:null;
  let response;
- try { response = await fetch(path, body ? {method:'POST',headers:{'Content-Type':'application/json','X-Bank-Client':'local-ui'},body:JSON.stringify(body)} : {}); }
+ try { response = await fetch(path, body ? {method:'POST',headers:{'Content-Type':'application/json','X-Bank-Client':'local-ui','X-CSRF-Token':csrfToken,...(currentUser?{'X-User-ID':currentUser.id}:{})},body:JSON.stringify(body)} : {headers:currentUser?{'X-User-ID':currentUser.id}:{}}); }
  catch (_) { throw new Error('无法连接本地服务。交易结果待确认，请保留原请求编号重试。'); }
  let result;
  try { result = await response.json(); } catch (_) { throw new Error('服务响应异常，请使用原请求编号确认结果。'); }
- if (!response.ok) { const error = new Error(result.error || '操作失败，请重试。'); error.confirmed = response.status >= 400 && response.status < 500; throw error; }
+ if (!response.ok) { const error = new Error(result.error || '操作失败，请重试。'); error.confirmed = response.status >= 400 && response.status < 500 && ![401,403].includes(response.status);if(response.status===401&&!path.startsWith('/api/auth/'))enterAuth('login','登录已失效，请重新登录后确认待处理交易。');throw error; }
+ if(expectedUser&&!path.startsWith('/api/auth/')&&(!currentUser||currentUser.id!==expectedUser))throw new Error('登录用户已变化，交易结果请在原用户下确认。');
  return result;
 }
 function toast(message) { clearTimeout(toastTimer); $('toast').textContent = message; $('toast').classList.add('show'); toastTimer = setTimeout(() => $('toast').classList.remove('show'),3500); }
 function cell(text, className) { const td = document.createElement('td'); td.textContent = text; if (className) td.className = className; return td; }
 function actionButton(label, action, account) { const button = document.createElement('button'); button.className = 'text-btn' + (action === 'delete' ? ' delete' : ''); button.textContent = label; button.setAttribute('aria-label',label+'账户 '+account.number); button.onclick = () => action === 'history' ? viewHistory(account.number) : openAction(action,account); return button; }
 function pendingRecords() {
+ if(!currentUser||!pendingPrefix)return [];
  const records = [];
  try { for(let i=0;i<localStorage.length;i++){ const key=localStorage.key(i); if(key.startsWith(pendingPrefix)){ const record=JSON.parse(localStorage.getItem(key)); if(record&&record.body&&record.body.request_id&&labels[record.command]) records.push(record); } } } catch (_) {}
  return records;
@@ -125,10 +140,10 @@ function renderPending() {
  for(const record of records){ const item=document.createElement('div'); item.className='pending-item'; const text=document.createElement('span'); text.textContent=labels[record.command]+' · '+record.body.number+' · 请求 '+record.body.request_id; const button=document.createElement('button');button.className='btn';button.textContent='重试并确认';button.onclick=()=>resolvePending(record,button);item.append(text,button);$('pending-items').append(item); }
 }
 function remember(record) {
- try {localStorage.setItem(pendingPrefix+record.body.request_id,JSON.stringify(record));} catch (_) {const error=new Error('浏览器无法保存请求编号，请启用本地存储后再操作。');error.confirmed=true;throw error;}
+ try {record.storage_key=pendingPrefix+record.body.request_id;localStorage.setItem(record.storage_key,JSON.stringify(record));} catch (_) {const error=new Error('浏览器无法保存请求编号，请启用本地存储后再操作。');error.confirmed=true;throw error;}
  renderPending();
 }
-function forget(record) {try{localStorage.removeItem(pendingPrefix+record.body.request_id);}catch(_){} renderPending();}
+function forget(record) {try{localStorage.removeItem(record.storage_key||pendingPrefix+record.body.request_id);}catch(_){} renderPending();}
 async function resolvePending(record,button) {
  if(busy)return;busy=true;button.disabled=true;
  try { const result=await api('/api/'+record.command,record.body);forget(record);showReceipt(result);toast(result.replayed?'已确认原交易，没有重复执行':'交易完成，回执已保存');await Promise.all([load(),loadHistory()]); }
@@ -137,8 +152,8 @@ async function resolvePending(record,button) {
 function showReceipt(result) {
  const transaction=result.transaction; if(!transaction)return;
  $('receipt-panel').hidden=false; $('receipt-summary').textContent=(labels[transaction.kind]||transaction.kind)+(result.replayed?'：已确认原交易，未重复执行。':'成功：交易与流水已保存。');
- const fields=[['请求编号',transaction.request_id],['交易时间',new Date(transaction.created_at).toLocaleString('zh-CN',{hour12:false})],['操作账号',transaction.number||'—'],['交易金额','¥ '+format(transaction.amount||'0.00')],['操作后余额',transaction.balance!=null?'¥ '+format(transaction.balance):'—']];
- if(transaction.target)fields.push(['收款账号',transaction.target],['收款后余额','¥ '+format(transaction.target_balance)]);
+ const fields=[['请求编号',transaction.request_id],['交易时间',new Date(transaction.created_at).toLocaleString('zh-CN',{hour12:false})],['操作账号',transaction.number||'—'],['交易金额','¥ '+format(transaction.amount||'0.00')],['操作后余额',transaction.balance!=null?'¥ '+format(transaction.balance):'仅对方可见']];
+ if(transaction.target)fields.push(['收款账号',transaction.target],['收款后余额',transaction.target_balance!=null?'¥ '+format(transaction.target_balance):'仅对方可见']);
  $('receipt-details').replaceChildren();for(const [key,value] of fields){const dt=document.createElement('dt');dt.textContent=key;const dd=document.createElement('dd');dd.textContent=value;if(key==='请求编号')dd.className='receipt-id';$('receipt-details').append(dt,dd);}
 }
 function render() {
@@ -146,10 +161,10 @@ function render() {
  $('rows').replaceChildren();
  for (const account of state.accounts) {
   const row = document.createElement('tr'); const number = cell(account.number,'number');
-  const icon = document.createElement('span'); icon.className = 'account-icon'; icon.innerHTML = '<svg aria-hidden="true"><use href="#i-card"/></svg>'; number.prepend(icon); row.append(number);
+  const icon = document.createElement('span'); icon.className = 'account-icon'; icon.innerHTML = '<svg aria-hidden="true"><use href="#i-card"/></svg>'; number.prepend(icon);const owner=document.createElement('small');owner.className='owner-caption';owner.textContent='归属：'+(account.owner_username||'未分配');number.append(owner);row.append(number);
   const kind = document.createElement('td'); const tag = document.createElement('span'); tag.className = 'tag' + (account.type === 'credit' ? ' credit' : ''); tag.textContent = account.type === 'credit' ? '信用账户' : '储蓄账户'; kind.append(tag); row.append(kind);
   const balance = cell(format(account.balance),'balance' + (account.balance.startsWith('-') ? ' negative' : '')); balance.title = '可取金额 ¥' + format(account.available) + ' · 透支额度 ¥' + format(account.allowance); row.append(balance);
-  const actions = document.createElement('td'); const group = document.createElement('div'); group.className = 'row-actions'; for (const [label,action] of [['存款','deposit'],['取款','withdraw'],['转账','transfer'],['流水','history'],['注销','delete']]) group.append(actionButton(label,action,account)); actions.append(group); row.append(actions); $('rows').append(row);
+  const actions = document.createElement('td'); const group = document.createElement('div'); group.className = 'row-actions'; for (const [label,action] of [['存款','deposit'],['取款','withdraw'],['转账','transfer'],['流水','history'],['注销','delete']]) group.append(actionButton(label,action,account)); if(currentUser&&currentUser.role==='admin')group.append(actionButton('归属','assign',account));actions.append(group); row.append(actions); $('rows').append(row);
  }
  $('empty').hidden = state.accounts.length > 0; $('empty-title').textContent = state.total ? '没有找到匹配的账户' : '从第一个账户开始';
  $('empty-copy').textContent = state.total ? '试试其他账号，或切换账户类型筛选。' : '创建一个储蓄或信用账户，开启清晰的资金管理。'; $('create-empty').hidden = state.total > 0;
@@ -159,6 +174,7 @@ function render() {
  $('save-state').innerHTML = '<svg><use href="#i-check"/></svg>'; $('save-state').append(document.createTextNode('数据库已同步 · '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})));
 }
 async function load(page = state.page) {
+ if(!currentUser)return false;
  const id = ++requestId; $('refresh').disabled = true;
  try {const query=new URLSearchParams({page:String(page),q:$('search').value.trim(),type:$('filter').value});const result=await api('/api/accounts?'+query);if(id!==requestId)return false;state=result;render();$('connection-error').style.display='none';return true;}
  catch(error){if(id!==requestId)return false;$('connection-error').textContent=error.message;$('connection-error').style.display='block';$('save-state').textContent='数据同步失败，请刷新重试';return false;}
@@ -166,6 +182,7 @@ async function load(page = state.page) {
 }
 function eventName(entry){return entry.kind==='transfer'?(entry.delta.startsWith('-')?'转出':'转入'):({create:'开户',deposit:'存款',withdraw:'取款',delete:'注销',import:'期初导入'})[entry.kind]||entry.kind;}
 async function loadHistory(page=historyState.page) {
+ if(!currentUser)return;
  const id=++historyRequest;
  try{const query=new URLSearchParams({page:String(page),number:$('history-number').value.trim()});const result=await api('/api/history?'+query);if(id!==historyRequest)return;historyState=result;$('history-rows').replaceChildren();
  for(const entry of result.entries){const row=document.createElement('tr');row.append(cell(new Date(entry.created_at).toLocaleString('zh-CN',{hour12:false}),'time'));const type=document.createElement('td');const button=document.createElement('button');button.className='text-btn';button.textContent=eventName(entry)+' ↗';button.title='查看交易回执';button.onclick=async()=>{try{const receipt=await api('/api/receipt?'+new URLSearchParams({request_id:entry.request_id}));if(receipt.found){showReceipt(receipt);$('receipt-panel').scrollIntoView({behavior:'smooth',block:'center'});}else toast('未找到回执');}catch(error){toast(error.message);}};type.append(button);row.append(type,cell(entry.number,'number'),cell(entry.counterparty||'—'),cell((!entry.delta.startsWith('-')&&entry.delta!=='0.00'?'+':'')+format(entry.delta),entry.delta.startsWith('-')?'negative':'balance'),cell(format(entry.balance_after),'balance'));$('history-rows').append(row);}
@@ -174,10 +191,10 @@ async function loadHistory(page=historyState.page) {
 }
 function viewHistory(number=''){$('history-number').value=number;loadHistory(1);$('history-panel').scrollIntoView({behavior:'smooth',block:'start'});}
 function openAction(action,account){
- if(busy)return;if(pendingRecords().length){toast('请先确认上次交易结果，再发起新操作。');$('pending-panel').scrollIntoView({behavior:'smooth'});return;}
+ if(!currentUser){enterAuth();return;}if(busy)return;if(pendingRecords().length){toast('请先确认上次交易结果，再发起新操作。');$('pending-panel').scrollIntoView({behavior:'smooth'});return;}
  pendingAttempt=null;mode=action;$('action-form').reset();$('form-error').textContent='';$('dialog-title').textContent=labels[action];$('submit-action').textContent=submits[action];$('submit-action').className='btn '+(action==='delete'?'danger':'primary');
- $('dialog-sub').textContent=({create:'创建账户，开户记录也会写入流水。',deposit:'余额、流水与交易回执将一并保存。',withdraw:'取款规则按账户类型自动校验。',transfer:'双方余额与流水将在同一笔事务中更新。',delete:'注销保留历史记录，账号不会重新分配。'})[action];
- $('type-field').hidden=action!=='create';$('target-field').hidden=action!=='transfer';$('target-input').required=action==='transfer';$('amount-field').hidden=!['deposit','withdraw','transfer'].includes(action);$('amount-input').required=['deposit','withdraw','transfer'].includes(action);$('delete-warning').hidden=action!=='delete';
+ $('dialog-sub').textContent=({create:'创建账户，开户记录也会写入流水。',deposit:'余额、流水与交易回执将一并保存。',withdraw:'取款规则按账户类型自动校验。',transfer:'双方余额与流水将在同一笔事务中更新。',delete:'注销保留历史记录，账号不会重新分配。',assign:'分配后，该用户即可查看并操作账户及其历史流水。'})[action];
+ $('owner-field').hidden=!(currentUser.role==='admin'&&['create','assign'].includes(action));fillOwnerOptions(account?account.owner_id:currentUser.id);$('type-field').hidden=action!=='create';$('target-field').hidden=action!=='transfer';$('target-input').required=action==='transfer';$('amount-field').hidden=!['deposit','withdraw','transfer'].includes(action);$('amount-input').required=['deposit','withdraw','transfer'].includes(action);$('delete-warning').hidden=action!=='delete';
  $('account-input').value=account?account.number:'';$('account-input').readOnly=Boolean(account);$('number-hint').textContent=account?(account.type==='credit'?'信用账户':'储蓄账户')+' · 当前余额 ¥'+format(account.balance):action==='create'?'账号不能以 0 开头，且不可重复。':'请输入要操作的已有账户号码。';
  $('available-info').hidden=!account||!['withdraw','transfer'].includes(action);if(account)$('available-info').textContent=action==='transfer'?'转账仅能使用已有正余额，不含透支额度。':'当前可取 ¥'+format(account.available)+'（含透支额度 ¥'+format(account.allowance)+'）';
  dialog.showModal();if(account&&['deposit','withdraw'].includes(action))$('amount-input').focus();else if(account&&action==='transfer')$('target-input').focus();else $('account-input').focus();
@@ -185,7 +202,9 @@ function openAction(action,account){
 function closeDialog(){if(!busy)dialog.close();}
 $('action-form').addEventListener('submit',async event=>{
  event.preventDefault();if(busy)return;
- const data={number:$('account-input').value.trim()};if(mode==='create')data.type=$('type-input').value;if(['deposit','withdraw','transfer'].includes(mode))data.amount=$('amount-input').value.trim();if(mode==='transfer')data.target=$('target-input').value.trim();
+ const data={number:$('account-input').value.trim()};if(currentUser.role==='admin'&&['create','assign'].includes(mode))data.owner_id=$('owner-input').value;
+ if(mode==='assign'){busy=true;$('submit-action').disabled=true;try{await api('/api/assign',data);dialog.close();toast('账户归属已更新');await Promise.all([load(),loadUsers()]);}catch(error){$('form-error').textContent=error.message;}finally{busy=false;$('submit-action').disabled=false;}return;}
+if(mode==='create')data.type=$('type-input').value;if(['deposit','withdraw','transfer'].includes(mode))data.amount=$('amount-input').value.trim();if(mode==='transfer')data.target=$('target-input').value.trim();
  if(pendingAttempt){const previous={...pendingAttempt.body};delete previous.request_id;if(JSON.stringify(previous)!==JSON.stringify(data)){$('form-error').textContent='上次交易结果尚未确认，请先用原内容重试，或关闭弹窗后确认待处理交易。';return;}}
  busy=true;$('submit-action').disabled=true;$('submit-action').textContent='正在保存…';$('form-error').textContent='';
  let record;
@@ -197,7 +216,41 @@ $('create-top').onclick=$('create-empty').onclick=()=>openAction('create');$('qu
 $('close-dialog').onclick=$('cancel-dialog').onclick=closeDialog;dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
 $('refresh').onclick=()=>Promise.all([load(),loadHistory()]);$('prev').onclick=()=>load(state.page-1);$('next').onclick=()=>load(state.page+1);$('filter').onchange=()=>load(1);$('search').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>load(1),220);});
 $('nav-home').onclick=()=>{$('search').value='';$('filter').value='all';load(1);};$('history-search').onsubmit=event=>{event.preventDefault();loadHistory(1);};$('history-all').onclick=()=>viewHistory();$('history-prev').onclick=()=>loadHistory(historyState.page-1);$('history-next').onclick=()=>loadHistory(historyState.page+1);$('hide-receipt').onclick=()=>{$('receipt-panel').hidden=true;};
-window.addEventListener('storage',renderPending);renderPending();load(1);loadHistory(1);
+function fillOwnerOptions(selected){$('owner-input').replaceChildren();for(const user of usersState.filter(item=>!item.disabled)){const option=document.createElement('option');option.value=user.id;option.textContent=user.username+(user.role==='admin'?'（管理员）':'');$('owner-input').append(option);}if(selected)$('owner-input').value=selected;}
+function wipePrivateView(){
+ ++requestId;++historyRequest;++usersRequest;state={page:1,pages:1,accounts:[],total:0};historyState={page:1,pages:1,total:0,entries:[]};usersState=[];
+ for(const id of ['rows','history-rows','users-rows','receipt-details','pending-items','owner-input'])$(id).replaceChildren();
+ for(const id of ['stat-net','stat-count','stat-savings','stat-credit','stat-debt'])$(id).textContent='—';
+ for(const id of ['search','history-number','new-user-password','old-password','new-password','confirm-password'])$(id).value='';
+ $('receipt-panel').hidden=true;$('pending-panel').hidden=true;$('users-panel').hidden=true;dialog.close();$('password-dialog').close();pendingAttempt=null;
+}
+function enterAuth(mode='login',message=''){
+ wipePrivateView();currentUser=null;csrfToken='';pendingPrefix='';authMode=mode;$('app-shell').hidden=true;$('auth-screen').hidden=false;
+ const creating=mode!=='login';$('auth-title').textContent=mode==='setup'?'首次使用 · 创建管理员':mode==='register'?'注册普通用户':'登录银行账户管理系统';
+ $('auth-description').textContent=mode==='setup'?'请自行设置管理员用户名和密码。已有账户会保留并归管理员管理。':mode==='register'?'注册后可创建和管理自己的银行账户。':'登录后查看自己的账户，管理员可管理全部账户和用户。';
+ $('repeat-password-field').hidden=!creating;$('repeat-password').required=creating;$('login-password').minLength=creating?12:1;$('login-password').autocomplete=creating?'new-password':'current-password';$('login-password').placeholder=creating?'至少 12 个字符':'输入登录密码';
+ $('login-submit').textContent=mode==='setup'?'创建管理员并登录':mode==='register'?'注册并登录':'登录';$('login-submit').disabled=false;$('auth-switch').hidden=mode==='setup';$('auth-switch').textContent=mode==='register'?'已有账号？返回登录':'还没有账号？注册普通用户';$('login-error').textContent=message;$('login-password').value='';$('repeat-password').value='';
+}
+async function applyAuth(result){
+ currentUser=result.user;csrfToken=result.csrf;instanceId=result.instance_id;pendingPrefix='bank.pending.v2.'+instanceId+'.'+currentUser.id+'.';
+ $('app-shell').hidden=false;$('auth-screen').hidden=true;$('session-user').textContent=currentUser.username;$('session-role').textContent=currentUser.role==='admin'?'管理员':'普通用户';$('nav-users').hidden=currentUser.role!=='admin';$('users-panel').hidden=currentUser.role!=='admin';
+ $('login-password').value='';$('repeat-password').value='';renderPending();await Promise.all([load(1),loadHistory(1),currentUser.role==='admin'?loadUsers():Promise.resolve()]);window.scrollTo(0,0);
+}
+async function loadUsers(){
+ if(!currentUser||currentUser.role!=='admin')return;
+ const generation=++usersRequest;const userId=currentUser.id;
+ try{const result=await api('/api/users');if(generation!==usersRequest||!currentUser||currentUser.id!==userId)return;usersState=result.users;$('users-rows').replaceChildren();for(const user of usersState){const row=document.createElement('tr');row.append(cell(user.username),cell(user.role==='admin'?'管理员':'普通用户'),cell(user.disabled?'已停用':'正常'),cell(String(user.accounts)));const action=document.createElement('td');const button=document.createElement('button');button.className='text-btn';button.textContent=user.disabled?'启用':'停用';button.disabled=user.id===currentUser.id;button.onclick=async()=>{button.disabled=true;try{await api('/api/users/disable',{user_id:user.id,disabled:!user.disabled});await loadUsers();toast('用户状态已更新');}catch(error){toast(error.message);button.disabled=false;}};action.append(button);row.append(action);$('users-rows').append(row);}fillOwnerOptions(currentUser.id);}
+ catch(error){$('users-error').textContent=error.message;}
+}
+$('login-form').onsubmit=async event=>{event.preventDefault();if(authBusy)return;if(authMode!=='login'&&$('login-password').value!==$('repeat-password').value){$('login-error').textContent='两次输入的密码不一致。';return;}authBusy=true;$('login-submit').disabled=true;$('login-error').textContent='';try{const mode=authMode;const result=await api('/api/auth/'+(mode==='setup'?'setup':mode==='register'?'register':'login'),{username:$('login-username').value,password:$('login-password').value});await applyAuth(result);}catch(error){$('login-error').textContent=error.message;}finally{authBusy=false;$('login-submit').disabled=false;}};
+$('auth-switch').onclick=()=>enterAuth(authMode==='register'?'login':'register');
+$('logout').onclick=async()=>{if(busy){toast('请等待当前操作完成。');return;}try{await api('/api/auth/logout',{});enterAuth('login','已退出登录。');}catch(error){toast(error.message);}};
+$('change-password').onclick=()=>{$('password-form').reset();$('password-error').textContent='';$('password-dialog').showModal();$('old-password').focus();};$('close-password').onclick=()=>{$('password-dialog').close();$('password-form').reset();};
+$('password-form').onsubmit=async event=>{event.preventDefault();if($('new-password').value!==$('confirm-password').value){$('password-error').textContent='两次输入的新密码不一致。';return;}$('password-submit').disabled=true;try{await api('/api/auth/password',{old_password:$('old-password').value,new_password:$('new-password').value});enterAuth('login','密码已修改，请使用新密码重新登录。');}catch(error){$('password-error').textContent=error.message;}finally{$('password-submit').disabled=false;}};
+$('create-user-form').onsubmit=async event=>{event.preventDefault();$('create-user-submit').disabled=true;$('users-error').textContent='';try{await api('/api/users/create',{username:$('new-username').value,password:$('new-user-password').value,role:$('new-user-role').value});$('create-user-form').reset();await loadUsers();toast('用户已创建');}catch(error){$('users-error').textContent=error.message;}finally{$('new-user-password').value='';$('create-user-submit').disabled=false;}};
+$('nav-users').onclick=()=>{$('users-panel').hidden=false;loadUsers();$('users-panel').scrollIntoView({behavior:'smooth'});};$('refresh-users').onclick=loadUsers;
+window.addEventListener('storage',renderPending);
+(async()=>{try{const result=await api('/api/auth/state');if(result.user)await applyAuth(result);else enterAuth(result.needs_setup?'setup':'login');}catch(error){$('login-error').textContent=error.message;$('auth-description').textContent='无法连接本地服务，请确认启动窗口仍在运行。';}})();
 </script>
 </body>
 </html>

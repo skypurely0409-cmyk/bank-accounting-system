@@ -26,7 +26,7 @@ Database::Database(const std::string& path) {
         { Statement query(*this, "PRAGMA user_version"); query.step(); version = query.value(0); }
         Money app;
         { Statement query(*this, "PRAGMA application_id"); query.step(); app = query.value(0); }
-        if (version != 0 && (version != 1 || app != 1111576139))
+        if (version != 0 && ((version != 1 && version != 2) || app != 1111576139))
             throw Error("数据库版本不受支持，请先备份并检查文件。", "storage");
         if (version == 0) {
             Transaction transaction(*this);
@@ -72,6 +72,44 @@ PRAGMA user_version=1;
 )SQL");
             }
             transaction.commit();
+        }
+        { Statement query(*this, "PRAGMA user_version"); query.step(); version = query.value(0); }
+        if (version == 1) {
+            Transaction migration(*this);
+            { Statement query(*this, "PRAGMA user_version"); query.step(); version = query.value(0); }
+            if (version == 1) exec(R"SQL(
+CREATE TABLE users(
+ id INTEGER PRIMARY KEY,
+ username TEXT NOT NULL UNIQUE,
+ password_hash TEXT NOT NULL,
+ role TEXT NOT NULL CHECK(role IN ('admin','user')),
+ disabled INTEGER NOT NULL DEFAULT 0 CHECK(disabled IN (0,1)),
+ auth_version INTEGER NOT NULL DEFAULT 1,
+ created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+ALTER TABLE accounts ADD COLUMN owner_id INTEGER REFERENCES users(id);
+ALTER TABLE requests ADD COLUMN actor_id INTEGER REFERENCES users(id);
+CREATE INDEX accounts_owner ON accounts(owner_id,closed);
+CREATE TABLE sessions(
+ token_hash TEXT PRIMARY KEY,
+ user_id INTEGER NOT NULL REFERENCES users(id),
+ auth_version INTEGER NOT NULL,
+ csrf TEXT NOT NULL,
+ created_at REAL NOT NULL,
+ expires_at REAL NOT NULL,
+ last_seen REAL NOT NULL
+);
+CREATE INDEX sessions_user ON sessions(user_id);
+CREATE TABLE login_limits(key TEXT PRIMARY KEY,count INTEGER NOT NULL,started REAL NOT NULL);
+CREATE TABLE auth_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+CREATE TABLE account_assignments(
+ id INTEGER PRIMARY KEY, account_number TEXT NOT NULL REFERENCES accounts(number),
+ old_owner INTEGER REFERENCES users(id),new_owner INTEGER NOT NULL REFERENCES users(id),
+ actor_id INTEGER REFERENCES users(id),created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+PRAGMA user_version=2;
+)SQL");
+            migration.commit();
         }
     } catch (...) { sqlite3_close(db_); db_ = nullptr; throw; }
 }

@@ -2,6 +2,13 @@
 """标准库 HTTP 桥接；C++ 负责账户规则，浏览器负责界面。"""
 import argparse
 import json
+import hmac
+import secrets
+import sqlite3
+from datetime import datetime
+from contextlib import closing
+from http.cookies import SimpleCookie, CookieError
+from auth import Auth, AuthError
 import os
 from pathlib import Path
 import shutil
@@ -51,10 +58,14 @@ def build(testing=False):
     return target
 
 
-def core(data, command, *args):
+def core(data, command, *args, actor=None):
+    environment = dict(os.environ)
+    environment.pop('BANK_ACTOR_ID', None)
+    if actor is not None:
+        environment['BANK_ACTOR_ID'] = str(actor)
     try:
         result = subprocess.run([str(EXE), '--api', str(data), command, *map(str, args)],
-                                capture_output=True, text=True, encoding='utf-8', timeout=30)
+                                capture_output=True, text=True, encoding='utf-8', timeout=30, env=environment)
     except subprocess.TimeoutExpired:
         raise CoreError('执行超时，交易结果待确认；请使用相同请求编号重试。', 'uncertain') from None
     try:
@@ -63,7 +74,7 @@ def core(data, command, *args):
         raise CoreError('账户引擎异常退出，交易结果待确认；请使用相同请求编号重试。', 'uncertain') from None
     if result.returncode:
         code = payload.get('code', 'internal')
-        status = 409 if code == 'conflict' else 503 if code in {'storage','busy','internal'} else 400
+        status = 401 if code == 'unauthenticated' else 403 if code == 'forbidden' else 409 if code == 'conflict' else 503 if code in {'storage','busy','internal'} else 400
         raise CoreError(payload.get('error', '操作失败。'), code, status)
     return payload
 
@@ -88,12 +99,42 @@ def lock_data(data):
     return lock
 
 
+def backup_before_auth(data):
+    if not data.exists() or data.stat().st_size == 0:
+        return
+    with closing(sqlite3.connect(data.as_uri()+'?mode=ro', uri=True)) as original:
+        if original.execute('PRAGMA user_version').fetchone()[0] != 1:
+            return
+        folder = data.parent / 'backups'
+        folder.mkdir(exist_ok=True)
+        backup = folder / ('before-auth-'+datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+secrets.token_hex(3)+'.sqlite3')
+        with closing(sqlite3.connect(backup)) as destination:
+            original.backup(destination)
+        print('升级前数据库备份：'+str(backup), flush=True)
+
+
 def make_handler(data):
+    core(data, 'init')
+    auth = Auth(data)
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_args):
             pass
 
-        def reply(self, status, value, mime='application/json; charset=utf-8'):
+        def cookie_name(self):
+            return 'bank_session_'+str(self.server.server_port)
+
+        def token(self):
+            try:
+                cookies = SimpleCookie(self.headers.get('Cookie',''))
+                item = cookies.get(self.cookie_name())
+                return item.value if item else ''
+            except CookieError:
+                return ''
+
+        def cookie(self, token=''):
+            return self.cookie_name()+'='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+('28800' if token else '0')
+
+        def reply(self, status, value, mime='application/json; charset=utf-8', cookie=None, nonce=None):
             body = value if isinstance(value, bytes) else json.dumps(value, ensure_ascii=False).encode('utf-8')
             self.send_response(status)
             self.send_header('Content-Type', mime)
@@ -102,7 +143,10 @@ def make_handler(data):
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('X-Frame-Options', 'DENY')
             self.send_header('Referrer-Policy', 'no-referrer')
-            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+            script = "'nonce-"+nonce+"'" if nonce else "'none'"
+            self.send_header('Content-Security-Policy', "default-src 'self'; script-src "+script+"; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+            if cookie is not None:
+                self.send_header('Set-Cookie', cookie)
             self.end_headers()
             self.wfile.write(body)
 
@@ -117,80 +161,141 @@ def make_handler(data):
                 return False
             return True
 
+        def principal(self, write=False):
+            session = auth.session(self.token())
+            if not session:
+                raise AuthError('请先登录，或登录已过期。', 401, 'unauthenticated')
+            expected = self.headers.get('X-User-ID')
+            if expected and expected != session['user']['id']:
+                raise AuthError('登录用户已变化，请刷新页面重新确认。', 401, 'unauthenticated')
+            if write and not hmac.compare_digest(self.headers.get('X-CSRF-Token','').encode('utf-8'), session['csrf'].encode('ascii')):
+                raise AuthError('会话校验失败，请刷新页面后重试。', 403, 'csrf')
+            return session['user']
+
+        def body(self):
+            length = int(self.headers.get('Content-Length','0'))
+            if not 0 < length <= 8192:
+                raise ValueError('请求大小无效。')
+            value = json.loads(self.rfile.read(length))
+            if not isinstance(value, dict):
+                raise ValueError('请求格式无效。')
+            return value
+
+        def failure(self, error):
+            if isinstance(error, (AuthError, CoreError)):
+                self.reply(error.status, {'error': str(error), 'code': error.code})
+            elif isinstance(error, sqlite3.Error):
+                self.reply(503, {'error': '数据库暂时不可用，请稍后重试。', 'code': 'storage'})
+            else:
+                self.reply(400, {'error': str(error), 'code': 'validation'})
+
         def do_GET(self):
             if not self.allowed():
                 return
             route = urlsplit(self.path)
             if route.path == '/':
-                self.reply(200, WEB.read_bytes(), 'text/html; charset=utf-8')
+                nonce = secrets.token_urlsafe(24)
+                html = WEB.read_text(encoding='utf-8').replace('<script>', '<script nonce="'+nonce+'">').encode('utf-8')
+                self.reply(200, html, 'text/html; charset=utf-8', nonce=nonce)
                 return
             query = parse_qs(route.query)
             try:
-                page = query.get('page', ['1'])[0]
-                if route.path == '/api/accounts':
-                    search = query.get('q', [''])[0]
-                    kind = query.get('type', ['all'])[0]
-                    if len(search) > 12 or (search and (not search.isascii() or not search.isdigit())):
-                        raise ValueError('搜索内容须为最多 12 位数字。')
-                    payload = core(data, 'list', page, search, kind)
-                elif route.path == '/api/history':
-                    payload = core(data, 'history', page, query.get('number', [''])[0])
-                elif route.path == '/api/receipt':
-                    payload = core(data, 'receipt', query.get('request_id', [''])[0])
-                else:
-                    self.reply(404, {'error': '页面不存在。'})
+                if route.path == '/api/auth/state':
+                    self.reply(200, auth.state(self.token()))
                     return
-                self.reply(200, payload)
-            except CoreError as error:
-                self.reply(error.status, {'error': str(error), 'code': error.code})
-            except ValueError as error:
-                self.reply(400, {'error': str(error), 'code': 'validation'})
+                actor = self.principal()
+                page = query.get('page',['1'])[0]
+                if route.path == '/api/accounts':
+                    payload = core(data,'list',page,query.get('q',[''])[0],query.get('type',['all'])[0],actor=actor['id'])
+                elif route.path == '/api/history':
+                    payload = core(data,'history',page,query.get('number',[''])[0],actor=actor['id'])
+                elif route.path == '/api/receipt':
+                    payload = core(data,'receipt',query.get('request_id',[''])[0],actor=actor['id'])
+                elif route.path == '/api/account':
+                    payload = core(data,'show',query.get('number',[''])[0],actor=actor['id'])
+                elif route.path == '/api/users':
+                    payload = auth.users(actor)
+                else:
+                    self.reply(404, {'error':'页面不存在。'})
+                    return
+                self.reply(200,payload)
+            except (AuthError,CoreError,ValueError,sqlite3.Error) as error:
+                self.failure(error)
 
         def do_POST(self):
             if not self.allowed():
                 return
             if self.headers.get('X-Bank-Client') != 'local-ui' or self.headers.get_content_type() != 'application/json':
-                self.reply(403, {'error': '请使用本地管理界面提交操作。'})
+                self.reply(403, {'error':'请使用本地管理界面提交操作。'})
                 return
+            path = urlsplit(self.path).path
             try:
-                length = int(self.headers.get('Content-Length', '0'))
-                if not 0 < length <= 2048:
-                    raise ValueError('请求大小无效。')
-                body = json.loads(self.rfile.read(length))
-                if not isinstance(body, dict):
-                    raise ValueError('请求格式无效。')
-                command = urlsplit(self.path).path.removeprefix('/api/')
-                if command not in {'create', 'deposit', 'withdraw', 'transfer', 'delete'}:
-                    self.reply(404, {'error': '操作不存在。'})
+                body = self.body()
+                if path in ('/api/auth/setup','/api/auth/register','/api/auth/login'):
+                    if path != '/api/auth/login':
+                        auth.create(body.get('username'),body.get('password'),setup=path.endswith('/setup'),
+                                    role='admin' if path.endswith('/setup') else body.get('role','user'),peer=self.client_address[0])
+                    token,state = auth.login(body.get('username'),body.get('password'),peer=self.client_address[0])
+                    auth.logout(self.token())
+                    self.reply(200,state,cookie=self.cookie(token))
                     return
-                number = body.get('number')
-                if not isinstance(number, str) or len(number) > 12:
+                actor = self.principal(write=True)
+                if path == '/api/auth/logout':
+                    auth.logout(self.token())
+                    self.reply(200,{'ok':True},cookie=self.cookie())
+                    return
+                if path == '/api/auth/password':
+                    auth.change_password(actor,body.get('old_password'),body.get('new_password'))
+                    self.reply(200,{'ok':True},cookie=self.cookie())
+                    return
+                if path == '/api/users/create':
+                    created = auth.create(body.get('username'),body.get('password'),actor=actor,role=body.get('role','user'))
+                    self.reply(200,{'user':created})
+                    return
+                if path == '/api/users/disable':
+                    auth.disable(actor,body.get('user_id'),body.get('disabled'))
+                    self.reply(200,{'ok':True})
+                    return
+                if path == '/api/assign':
+                    owner = body.get('owner_id')
+                    number = body.get('number')
+                    if not isinstance(owner,str) or len(owner)>18 or not isinstance(number,str):
+                        raise ValueError('账户归属参数无效。')
+                    self.reply(200,core(data,'assign',number,owner,actor=actor['id']))
+                    return
+                command = path.removeprefix('/api/')
+                if command not in {'create','deposit','withdraw','transfer','delete'}:
+                    self.reply(404,{'error':'操作不存在。'})
+                    return
+                number,request_id = body.get('number'),body.get('request_id')
+                if not isinstance(number,str) or len(number)>12:
                     raise ValueError('账号格式无效。')
-                request_id = body.get('request_id')
-                if not isinstance(request_id, str) or not 8 <= len(request_id) <= 80:
+                if not isinstance(request_id,str) or not 8<=len(request_id)<=80:
                     raise ValueError('缺少有效的请求编号，请刷新页面。')
-                args = [number]
-                if command == 'create':
-                    kind = body.get('type')
-                    if kind not in ('savings', 'credit'):
+                args=[number]
+                if command=='create':
+                    kind=body.get('type')
+                    if kind not in ('savings','credit'):
                         raise ValueError('账户类型无效。')
                     args.append(kind)
-                elif command in ('deposit', 'withdraw', 'transfer'):
-                    value = body.get('amount')
-                    if not isinstance(value, str) or len(value) > 20:
+                    if 'owner_id' in body:
+                        owner=body['owner_id']
+                        if not isinstance(owner,str) or len(owner)>18:
+                            raise ValueError('归属用户无效。')
+                        args.append(owner)
+                elif command in ('deposit','withdraw','transfer'):
+                    value=body.get('amount')
+                    if not isinstance(value,str) or len(value)>20:
                         raise ValueError('金额格式无效。')
-                    if command == 'transfer':
-                        target = body.get('target')
-                        if not isinstance(target, str) or len(target) > 12:
+                    if command=='transfer':
+                        target=body.get('target')
+                        if not isinstance(target,str) or len(target)>12:
                             raise ValueError('收款账号格式无效。')
                         args.append(target)
                     args.append(value)
-                args.append(request_id)
-                self.reply(200, core(data, command, *args))
-            except CoreError as error:
-                self.reply(error.status, {'error': str(error), 'code': error.code})
-            except (ValueError, UnicodeError) as error:
-                self.reply(400, {'error': str(error), 'code': 'validation'})
+                self.reply(200,core(data,command,*args,request_id,actor=actor['id']))
+            except (AuthError,CoreError,ValueError,UnicodeError,sqlite3.Error) as error:
+                self.failure(error)
     return Handler
 
 
@@ -206,10 +311,11 @@ def main():
     lock = None
     server = None
     try:
-        build()
         data = args.data.resolve()
         data.parent.mkdir(parents=True, exist_ok=True)
         lock = lock_data(data)
+        build()
+        backup_before_auth(data)
         initial = core(data, 'init')
         legacy = args.legacy_data
         if legacy is None and data == (ROOT / 'data' / 'bank.sqlite3').resolve():
@@ -223,7 +329,7 @@ def main():
             raise RuntimeError('目标数据库已有数据，不能重复导入。')
         # 第一阶段仍串行处理 HTTP；数据库事务可保护独立进程的写入。
         server = HTTPServer(('127.0.0.1', args.port), make_handler(data))
-    except (OSError, RuntimeError, CoreError, subprocess.CalledProcessError) as error:
+    except (OSError, RuntimeError, CoreError, sqlite3.Error, subprocess.CalledProcessError) as error:
         print(f'启动失败：{error}', file=sys.stderr)
         if server:
             server.server_close()

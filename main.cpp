@@ -1,5 +1,6 @@
 #include "src/bank.hpp"
 #include <chrono>
+#include <cstdlib>
 #include <iostream>
 #include <random>
 
@@ -18,17 +19,19 @@ int main(int argc,char* argv[]) {
     if(argc>=2&&std::string(argv[1])=="--api"){
         try {
             if(argc<4)throw bank::Error("命令参数不完整。");
-            bank::Bank service(argv[2]);const std::string command=argv[3];
+            const auto* actor=std::getenv("BANK_ACTOR_ID");
+            bank::Bank service(argv[2],actor?actor:"");const std::string command=argv[3];
             std::string result;
             if(command=="init"&&argc==4)result=service.initialize();
             else if(command=="list"&&argc==7)result=service.list(bank::integer(argv[4]),argv[5],argv[6]);
             else if(command=="history"&&argc==6)result=service.history(bank::integer(argv[4]),argv[5]);
             else if(command=="receipt"&&argc==5)result=service.receipt(argv[4]);
+            else if(command=="assign"&&argc==6)result=service.assign(argv[4],argv[5]);
             else if(command=="show"&&argc==5)result=service.show(argv[4]);
             else if(command=="import"&&argc==6)result=service.importLegacy(argv[4],argv[5]);
             else {
                 bank::Request request;request.command=command;
-                if(command=="create"&&argc==7){request.number=argv[4];request.type=argv[5];request.id=argv[6];}
+                if(command=="create"&&(argc==7||argc==8)){request.number=argv[4];request.type=argv[5];request.id=argv[argc-1];if(argc==8)request.owner=argv[6];}
                 else if((command=="deposit"||command=="withdraw")&&argc==7){request.number=argv[4];request.cents=bank::amount(argv[5]);request.id=argv[6];}
                 else if(command=="transfer"&&argc==8){request.number=argv[4];request.target=argv[5];request.cents=bank::amount(argv[6]);request.id=argv[7];}
                 else if(command=="delete"&&argc==6){request.number=argv[4];request.id=argv[5];}

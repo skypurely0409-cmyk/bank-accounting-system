@@ -41,12 +41,15 @@ class BankTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def run_core(self, command, *args, request_id=None, valid=True, env=None, crash=False):
+    def run_core(self, command, *args, request_id=None, valid=True, env=None, crash=False, actor=None):
         if command in {'create', 'deposit', 'withdraw', 'transfer', 'delete', 'import'}:
             args = (*args, request_id or str(uuid.uuid4()))
         options = dict(os.environ)
         options.pop('BANK_FAILPOINT', None)
         options.pop('BANK_CRASHPOINT', None)
+        options.pop('BANK_ACTOR_ID', None)
+        if actor is not None:
+            options['BANK_ACTOR_ID'] = str(actor)
         options.update(env or {})
         result = subprocess.run([str(server.EXE), '--api', str(self.data), command, *map(str, args)],
                                 text=True, capture_output=True, encoding='utf-8', timeout=30, env=options)
@@ -331,13 +334,40 @@ class BankTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertTrue(json.loads(result.stdout)['ok'])
 
+    def test_v1_upgrade_backup_and_first_admin_preserve_financial_data(self):
+        schema = "\nCREATE TABLE accounts(\n number TEXT PRIMARY KEY CHECK(length(number) BETWEEN 6 AND 12 AND number NOT GLOB '*[^0-9]*' AND substr(number,1,1) BETWEEN '1' AND '9'),\n type TEXT NOT NULL CHECK(type IN ('savings','credit')),\n balance_cents INTEGER NOT NULL CHECK(typeof(balance_cents)='integer' AND balance_cents BETWEEN -9000000000000 AND 9000000000000),\n closed INTEGER NOT NULL DEFAULT 0 CHECK(closed IN (0,1)),\n created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now')),\n CHECK(type='credit' OR balance_cents>=0), CHECK(closed=0 OR balance_cents=0)\n);\nCREATE TABLE requests(\n request_id TEXT PRIMARY KEY,\n payload TEXT NOT NULL,\n result_json TEXT NOT NULL,\n created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now'))\n);\nCREATE TABLE ledger(\n id INTEGER PRIMARY KEY,\n request_id TEXT NOT NULL REFERENCES requests(request_id),\n account_number TEXT NOT NULL REFERENCES accounts(number),\n kind TEXT NOT NULL CHECK(kind IN ('create','deposit','withdraw','transfer','delete','import')),\n counterparty TEXT REFERENCES accounts(number),\n delta_cents INTEGER NOT NULL CHECK(typeof(delta_cents)='integer'),\n balance_after INTEGER NOT NULL CHECK(typeof(balance_after)='integer' AND balance_after BETWEEN -9000000000000 AND 9000000000000),\n created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now')),\n UNIQUE(request_id,account_number)\n);\nCREATE INDEX ledger_account_id ON ledger(account_number,id DESC);\nCREATE TRIGGER ledger_no_update BEFORE UPDATE ON ledger BEGIN SELECT RAISE(ABORT,'ledger is append-only'); END;\nCREATE TRIGGER ledger_no_delete BEFORE DELETE ON ledger BEGIN SELECT RAISE(ABORT,'ledger is append-only'); END;\nCREATE TRIGGER request_no_update BEFORE UPDATE ON requests BEGIN SELECT RAISE(ABORT,'receipts are immutable'); END;\nCREATE TRIGGER request_no_delete BEFORE DELETE ON requests BEGIN SELECT RAISE(ABORT,'receipts are immutable'); END;\nPRAGMA application_id=1111576139;\nPRAGMA user_version=1;\n"
+        original={'request_id':'legacy-deposit-key','kind':'deposit','number':'123456','target':'','amount':'100.00','balance':'100.00','target_balance':None,'created_at':'2026-12-31T00:00:00Z'}
+        with connection(self.data) as db:
+            db.executescript(schema)
+            db.execute("INSERT INTO accounts(number,type,balance_cents) VALUES('123456','savings',10000)")
+            db.execute('INSERT INTO requests(request_id,payload,result_json) VALUES(?,?,?)',('legacy-deposit-key','deposit|123456|||10000',json.dumps(original)))
+            db.execute("INSERT INTO ledger(request_id,account_number,kind,delta_cents,balance_after) VALUES('legacy-deposit-key','123456','deposit',10000,10000)")
+        server.backup_before_auth(self.data)
+        backups=list((self.data.parent/'backups').glob('*.sqlite3'))
+        self.assertEqual(len(backups),1)
+        with connection(backups[0]) as db:self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],1)
+        self.run_core('init')
+        with connection(self.data) as db:self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],2)
+        auth=server.Auth(self.data)
+        admin=auth.create('owneradmin','Temporary-Upgrade-Password-2027',setup=True)
+        self.assertEqual(self.run_core('list',1,'','all',actor=admin['id'])['accounts'][0]['owner_id'],admin['id'])
+        self.assertEqual(self.balance(),'100.00')
+        self.assertEqual(self.run_core('receipt','legacy-deposit-key',actor=admin['id'])['transaction'],original)
+        self.invariant()
+
     def test_http_end_to_end_and_request_conflict(self):
         http = HTTPServer(('127.0.0.1', 0), server.make_handler(self.data))
         thread = threading.Thread(target=http.serve_forever, daemon=True); thread.start()
+        cookie = ''
         def request(method, path, body=None, headers=None):
+            nonlocal cookie
             conn = HTTPConnection('127.0.0.1', http.server_port, timeout=30)
-            conn.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers or {})
-            response = conn.getresponse();result=(response.status,response.read());conn.close();return result
+            sent = dict(headers or {})
+            if cookie: sent['Cookie'] = cookie
+            conn.request(method, path, body=json.dumps(body) if body is not None else None, headers=sent)
+            response = conn.getresponse()
+            if response.getheader('Set-Cookie'): cookie=response.getheader('Set-Cookie').split(';')[0]
+            result=(response.status,response.read());conn.close();return result
         headers={'Content-Type':'application/json','X-Bank-Client':'local-ui'}
         def post(command, **body):
             body.setdefault('request_id',str(uuid.uuid4()))
@@ -345,6 +375,10 @@ class BankTests(unittest.TestCase):
             return status,json.loads(payload)
         try:
             self.assertEqual(request('GET','/')[0],200)
+            self.assertEqual(request('GET','/api/accounts')[0],401)
+            status,payload=request('POST','/api/auth/setup',{'username':'httpadmin','password':'Temporary-Test-Admin-2027'},headers)
+            self.assertEqual(status,200,payload)
+            headers['X-CSRF-Token']=json.loads(payload)['csrf']
             self.assertEqual(request('GET','/server.py')[0],404)
             self.assertEqual(request('GET','/api/accounts',headers={'Host':'attacker.invalid'})[0],403)
             bad=dict(headers,Origin='https://attacker.invalid')
@@ -365,6 +399,166 @@ class BankTests(unittest.TestCase):
             self.invariant()
         finally:
             http.shutdown();thread.join(timeout=5);http.server_close()
+
+class AuthTests(unittest.TestCase):
+    tearDown = BankTests.tearDown
+    run_core = BankTests.run_core
+    state = BankTests.state
+    balance = BankTests.balance
+    invariant = BankTests.invariant
+    ADMIN_PASSWORD = 'Temporary-Admin-Password-2027'
+    ALICE_PASSWORD = 'Temporary-Alice-Password-2027'
+    BOB_PASSWORD = 'Temporary-Bob-Password-2027'
+
+    def setUp(self):
+        BankTests.setUp(self)
+        self.run_core('init')
+        self.auth = server.Auth(self.data)
+        self.admin = self.auth.create('admin',self.ADMIN_PASSWORD,setup=True)
+        self.alice = self.auth.create('alice',self.ALICE_PASSWORD)
+        self.bob = self.auth.create('bob',self.BOB_PASSWORD)
+
+    def test_hashes_are_salted_and_no_plaintext_is_stored(self):
+        from auth import hash_password,verify_password
+        one=hash_password(self.ALICE_PASSWORD);two=hash_password(self.ALICE_PASSWORD)
+        self.assertNotEqual(one,two)
+        self.assertTrue(verify_password(self.ALICE_PASSWORD,one))
+        self.assertFalse(verify_password('incorrect-secret',one))
+        with connection(self.data) as db:
+            hashes=[row[0] for row in db.execute('SELECT password_hash FROM users')]
+        self.assertTrue(all(item.startswith('scrypt$131072$8$1$') for item in hashes))
+        self.assertNotIn(self.ADMIN_PASSWORD.encode(),self.data.read_bytes())
+
+    def test_session_token_storage_logout_and_restart(self):
+        token,state=self.auth.login('ALICE',self.ALICE_PASSWORD)
+        self.assertEqual(state['user']['id'],self.alice['id'])
+        with connection(self.data) as db:
+            saved=db.execute('SELECT token_hash FROM sessions').fetchone()[0]
+        self.assertNotEqual(saved,token)
+        self.assertIsNotNone(server.Auth(self.data).session(token))
+        self.auth.logout(token)
+        self.assertIsNone(self.auth.session(token))
+
+    def test_idle_and_absolute_session_expiry(self):
+        for column in ['expires_at','last_seen']:
+            token,_=self.auth.login('alice',self.ALICE_PASSWORD)
+            with connection(self.data) as db:db.execute('UPDATE sessions SET '+column+'=0')
+            self.assertIsNone(self.auth.session(token))
+
+    def test_change_password_revokes_all_sessions(self):
+        one,_=self.auth.login('alice',self.ALICE_PASSWORD)
+        two,_=self.auth.login('alice',self.ALICE_PASSWORD)
+        self.auth.change_password(self.alice,self.ALICE_PASSWORD,'New-Alice-Password-2027')
+        self.assertIsNone(self.auth.session(one));self.assertIsNone(self.auth.session(two))
+        with self.assertRaises(server.AuthError):self.auth.login('alice',self.ALICE_PASSWORD)
+        self.assertIsNotNone(self.auth.login('alice','New-Alice-Password-2027'))
+
+    def test_login_attempt_limit_is_persistent(self):
+        for _ in range(5):
+            with self.assertRaises(server.AuthError) as caught:self.auth.login('alice','Wrong-Password-2027')
+            self.assertEqual(caught.exception.status,401)
+        with self.assertRaises(server.AuthError) as caught:server.Auth(self.data).login('alice',self.ALICE_PASSWORD)
+        self.assertEqual(caught.exception.status,429)
+
+    def test_signup_cannot_elevate_and_setup_is_once_only(self):
+        with self.assertRaises(server.AuthError):self.auth.create('intruder','Temporary-Intruder-2027',role='admin')
+        with self.assertRaises(server.AuthError):self.auth.create('otheradmin','Temporary-Other-Admin-2027',setup=True)
+        with self.assertRaises(server.AuthError):self.auth.create('otheradmin','Temporary-Other-Admin-2027',actor=self.alice,role='admin')
+        forged={**self.alice,'role':'admin'}
+        with self.assertRaises(server.AuthError):self.auth.users(forged)
+
+    def test_normal_user_sees_only_owned_accounts_and_summary(self):
+        self.run_core('create','123456','savings',actor=self.alice['id'])
+        self.run_core('create','654321','credit',actor=self.bob['id'])
+        self.run_core('deposit','123456','100',actor=self.alice['id'])
+        self.run_core('deposit','654321','200',actor=self.bob['id'])
+        alice=self.run_core('list',1,'','all',actor=self.alice['id'])
+        self.assertEqual((alice['total'],alice['net']),(1,'100.00'))
+        self.assertEqual(alice['accounts'][0]['owner_id'],self.alice['id'])
+        admin=self.run_core('list',1,'','all',actor=self.admin['id'])
+        self.assertEqual((admin['total'],admin['net']),(2,'300.00'))
+        self.invariant()
+
+    def test_cpp_rejects_other_owner_even_when_arguments_are_modified(self):
+        self.run_core('create','123456','savings',actor=self.alice['id'])
+        self.assertEqual(self.run_core('show','123456',actor='0',valid=False)['code'],'unauthenticated')
+        for command,args in [('deposit',['123456','1']),('withdraw',['123456','1']),('delete',['123456']),('show',['123456']),('history',[1,'123456'])]:
+            result=self.run_core(command,*args,actor=self.bob['id'],valid=False)
+            self.assertEqual(result['code'],'forbidden')
+        result=self.run_core('create','654321','savings',self.alice['id'],actor=self.bob['id'],valid=False)
+        self.assertEqual(result['code'],'forbidden')
+        self.invariant()
+
+    def test_transfer_receipts_hide_counterparty_balance(self):
+        self.run_core('create','123456','savings',actor=self.alice['id'])
+        self.run_core('create','654321','savings',actor=self.bob['id'])
+        self.run_core('deposit','123456','100',actor=self.alice['id'])
+        bob_deposit=self.run_core('deposit','654321','7',actor=self.bob['id'])
+        sent=self.run_core('transfer','123456','654321','10',actor=self.alice['id'],request_id='private-transfer-test')
+        self.assertEqual(sent['transaction']['balance'],'90.00')
+        self.assertIsNone(sent['transaction']['target_balance'])
+        incoming=self.run_core('receipt','private-transfer-test',actor=self.bob['id'])['transaction']
+        self.assertIsNone(incoming['balance']);self.assertEqual(incoming['target_balance'],'17.00')
+        admin=self.run_core('receipt','private-transfer-test',actor=self.admin['id'])['transaction']
+        self.assertEqual((admin['balance'],admin['target_balance']),('90.00','17.00'))
+        result=self.run_core('receipt',bob_deposit['transaction']['request_id'],actor=self.alice['id'],valid=False)
+        self.assertEqual(result['code'],'forbidden')
+        replay=self.run_core('transfer','123456','654321','10',actor=self.alice['id'],request_id='private-transfer-test')
+        self.assertTrue(replay['replayed']);self.assertIsNone(replay['transaction']['target_balance'])
+        self.invariant()
+
+    def test_disable_revokes_sessions_and_cpp_authority(self):
+        token,_=self.auth.login('alice',self.ALICE_PASSWORD)
+        self.run_core('create','123456','savings',actor=self.alice['id'])
+        self.auth.disable(self.admin,self.alice['id'],True)
+        self.assertIsNone(self.auth.session(token))
+        result=self.run_core('show','123456',actor=self.alice['id'],valid=False)
+        self.assertEqual(result['code'],'unauthenticated')
+        self.auth.disable(self.admin,self.alice['id'],False)
+        self.auth.login('alice',self.ALICE_PASSWORD)
+        self.assertEqual(self.run_core('show','123456',actor=self.alice['id'])['balance'],'0.00')
+        with self.assertRaises(server.AuthError):self.auth.disable(self.admin,self.admin['id'],True)
+
+    def test_account_assignment_preserves_balance_and_records_audit(self):
+        self.run_core('create','123456','savings',actor=self.admin['id'])
+        self.run_core('deposit','123456','42.50',actor=self.admin['id'])
+        self.run_core('assign','123456',self.alice['id'],actor=self.bob['id'],valid=False)
+        self.run_core('assign','123456',self.alice['id'],actor=self.admin['id'])
+        self.assertEqual(self.run_core('show','123456',actor=self.alice['id'])['balance'],'42.50')
+        self.run_core('assign','123456',self.alice['id'],actor=self.admin['id'])
+        with connection(self.data) as db:self.assertEqual(db.execute('SELECT count(*) FROM account_assignments').fetchone()[0],1)
+        self.invariant()
+
+    def test_http_requires_cookie_csrf_and_honors_roles(self):
+        http=HTTPServer(('127.0.0.1',0),server.make_handler(self.data))
+        thread=threading.Thread(target=http.serve_forever,daemon=True);thread.start()
+        def request(method,path,body=None,token='',csrf='',extra=None):
+            headers={'Content-Type':'application/json','X-Bank-Client':'local-ui'}
+            if token:headers['Cookie']='bank_session_'+str(http.server_port)+'='+token
+            if csrf:headers['X-CSRF-Token']=csrf
+            headers.update(extra or {})
+            conn=HTTPConnection('127.0.0.1',http.server_port,timeout=30)
+            conn.request(method,path,body=json.dumps(body or {}) if method=='POST' else None,headers=headers)
+            response=conn.getresponse();status=response.status;cookie=response.getheader('Set-Cookie');csp=response.getheader('Content-Security-Policy');payload=response.read();conn.close()
+            return status,json.loads(payload) if path!='/' else payload,cookie,csp
+        try:
+            self.assertEqual(request('GET','/api/accounts')[0],401)
+            status,html,_,csp=request('GET','/')
+            self.assertEqual(status,200);self.assertIn("'nonce-",csp);self.assertNotIn("script-src 'unsafe-inline'",csp)
+            status,login,cookie,_=request('POST','/api/auth/login',{'username':'alice','password':self.ALICE_PASSWORD})
+            self.assertEqual(status,200)
+            self.assertIn('HttpOnly',cookie);self.assertIn('SameSite=Strict',cookie)
+            token=cookie.split('=',1)[1].split(';')[0];csrf=login['csrf']
+            body={'number':'123456','type':'savings','request_id':'http-owned-account'}
+            self.assertEqual(request('POST','/api/create',body,token=token)[0],403)
+            self.assertEqual(request('POST','/api/create',body,token=token,csrf='é')[0],403)
+            self.assertEqual(request('POST','/api/create',body,token=token,csrf=csrf)[0],200)
+            self.assertEqual(request('GET','/api/users',token=token)[0],403)
+            self.assertEqual(request('POST','/api/users/create',{'username':'fakeadmin','password':'Temporary-Fake-Admin-2027','role':'admin'},token,csrf)[0],403)
+            self.assertEqual(request('GET','/api/accounts',token=token,extra={'X-User-ID':self.bob['id']})[0],401)
+            self.assertEqual(request('POST','/api/auth/logout',{},token,csrf)[0],200)
+            self.assertEqual(request('GET','/api/accounts',token=token)[0],401)
+        finally:http.shutdown();thread.join(timeout=5);http.server_close()
 
 
 if __name__ == '__main__':
