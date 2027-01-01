@@ -5,6 +5,7 @@ from http.client import HTTPConnection
 import importlib.util
 import json
 import os
+import shutil
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -12,6 +13,7 @@ import tempfile
 import threading
 import unittest
 import uuid
+from unittest.mock import patch
 from http.server import HTTPServer
 
 ROOT = Path(__file__).resolve().parent
@@ -309,6 +311,25 @@ class BankTests(unittest.TestCase):
         finally: first.close()
         second = server.lock_data(self.data)
         second.close()
+
+    def test_build_ignores_usb_appledouble_files(self):
+        root = Path(self.temp.name) / 'usb-project'
+        (root / 'src').mkdir(parents=True)
+        shutil.copy2(ROOT / 'main.cpp', root / 'main.cpp')
+        for name in ('account', 'database', 'bank'):
+            for suffix in ('.cpp', '.hpp'):
+                shutil.copy2(ROOT / 'src' / (name + suffix), root / 'src' / (name + suffix))
+                (root / 'src' / ('._' + name + suffix)).write_bytes(b'\x00\x05\x16\x07AppleDouble metadata, not C++')
+        (root / 'src' / '.hidden.cpp').write_text('this is not source code')
+        build = root / '.build'
+        exe = build / server.EXE.name
+        with patch.object(server, 'ROOT', root), patch.object(server, 'BUILD', build), patch.object(server, 'EXE', exe):
+            built = server.build()
+            command = json.loads((build / 'build.json').read_text())
+            self.assertFalse(any(Path(arg).name.startswith('.') and arg.endswith(('.cpp', '.hpp')) for arg in command))
+            result = subprocess.run([str(built), '--api', str(root / 'test.sqlite3'), 'init'], capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertTrue(json.loads(result.stdout)['ok'])
 
     def test_http_end_to_end_and_request_conflict(self):
         http = HTTPServer(('127.0.0.1', 0), server.make_handler(self.data))

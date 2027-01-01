@@ -29,8 +29,11 @@ class CoreError(Exception):
 def build(testing=False):
     BUILD.mkdir(exist_ok=True)
     target = BUILD / (('bank-tests.exe' if os.name == 'nt' else 'bank-tests') if testing else EXE.name)
-    sources = [ROOT / 'main.cpp', *sorted((ROOT / 'src').glob('*.cpp'))]
-    headers = sorted((ROOT / 'src').glob('*.hpp'))
+    # 使用明确的编译清单，避免 U 盘上的 AppleDouble（._*.cpp）和其他
+    # 隐藏文件被 glob 当作源码。头文件检查也使用同一清单。
+    modules = ('account', 'database', 'bank')
+    sources = [ROOT / 'main.cpp', *(ROOT / 'src' / (name + '.cpp') for name in modules)]
+    headers = [ROOT / 'src' / (name + '.hpp') for name in modules]
     compiler = shutil.which(os.environ.get('CXX', 'g++')) or shutil.which('clang++')
     if not compiler:
         raise RuntimeError('未找到 C++17 编译器，请先安装 g++ 或 clang++。')

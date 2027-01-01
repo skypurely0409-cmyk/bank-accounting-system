@@ -4,7 +4,7 @@
 
 在本机 macOS、Python 3.14.2、Clang C++17 与系统 SQLite C 库下验证。
 
-测试构建使用 `-DBANK_TESTING -fsanitize=address,undefined -Wall -Wextra -Wpedantic -Werror`。23 组自动化测试全部通过；未报告 AddressSanitizer 或 UndefinedBehaviorSanitizer 错误。正常服务另行编译，不启用故障钩子。
+测试构建使用 `-DBANK_TESTING -fsanitize=address,undefined -Wall -Wextra -Wpedantic -Werror`。24 组自动化测试全部通过；未报告 AddressSanitizer 或 UndefinedBehaviorSanitizer 错误。正常服务另行编译，不启用故障钩子。
 
 ## 覆盖范围
 
@@ -21,6 +21,7 @@
 | 流水与回执 | 余额等于流水总变动，转账两条记录相抵；禁止更新和删除既有流水及回执 |
 | 旧数据 | CRLF 文本、负余额期初记录、原文件保留；重复账号导致整批导入失败 |
 | 容量与汇总 | 10,051 个账户，分页、搜索、类型筛选，以及超出浮点精确整数区间的金额汇总 |
+| U 盘构建 | 存在二进制 `._*.cpp` / `._*.hpp` 与其他隐藏文件时，仍能编译并初始化数据库 |
 | 接口 | 本地页面、请求编号、转账、回执、历史查询、冲突状态码及来源限制 |
 
 测试会运行 `PRAGMA integrity_check`、`foreign_key_check` 并核对账务不变量。所有数据库使用临时目录。
