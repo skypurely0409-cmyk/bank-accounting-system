@@ -158,7 +158,7 @@ class BankTests(unittest.TestCase):
         try:
             status, html = request('GET', '/')
             self.assertEqual(status, 200)
-            self.assertIn('青屿'.encode(), html)
+            self.assertIn('银行账户管理系统'.encode(), html)
             self.assertEqual(request('GET', '/server.py')[0], 404)
             self.assertEqual(request('GET', '/api/accounts', headers={'Host':'attacker.invalid'})[0], 403)
             self.assertEqual(request('POST', '/api/create', {'number':'123456','type':'savings'})[0], 403)

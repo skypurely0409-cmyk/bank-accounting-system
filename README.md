@@ -1,4 +1,4 @@
-# 青屿 · Bank Account Management System
+# 银行账户管理系统 · Bank Account Manager
 
 C++ 面向对象课程设计：银行账户管理系统。保留独立的中文控制台版本，新增本地 HTML 管理界面；储蓄与信用账户的规则由同一份 C++ 代码执行。
 
